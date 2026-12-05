@@ -31,7 +31,7 @@ jobs:
 
       - name: Create Flutter Android project
         run: |
-          flutter create --platforms=android --project-name across_access .
+          flutter create --platforms=android --org com.ramuban --project-name acrossaccess .
           mkdir -p lib
           cp main.dart lib/main.dart
           flutter pub get
