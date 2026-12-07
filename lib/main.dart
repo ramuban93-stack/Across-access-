@@ -1,6 +1,5 @@
 
 import 'package:flutter/material.dart';
-import 'dart:math' as math;
 
 void main() => runApp(const AcrossAccessApp());
 
@@ -19,1106 +18,359 @@ class AcrossAccessApp extends StatelessWidget {
       theme: ThemeData(
         useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(seedColor: blue),
+        scaffoldBackgroundColor: const Color(0xFFF6F9FF),
       ),
       home: const HomePage(),
     );
   }
 }
 
-void openPage(BuildContext context, Widget page) {
-  Navigator.push(
-    context,
-    MaterialPageRoute(builder: (_) => page),
-  );
-}
-
-// ================= HOME =================
-
-class HomePage extends StatelessWidget {
+class HomePage extends StatefulWidget {
   const HomePage({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final items = [
-      ['Accountant Management', Icons.account_balance, const AccountantPage()],
-      ['Health Information', Icons.health_and_safety, const HealthPage()],
-      ['Online Doctor', Icons.medical_services, const DoctorPage()],
-      ['Across AI', Icons.smart_toy, const AiPage()],
-    ];
+  State<HomePage> createState() => _HomePageState();
+}
 
+class _HomePageState extends State<HomePage> {
+  int selected = 0;
+
+  final pages = const [
+    PaymentPage(),
+    AIPage(),
+    HealthPage(),
+    AccountantPage(),
+  ];
+
+  final names = ['Payment', 'Across AI', 'Health', 'Accountant'];
+  final icons = [
+    Icons.account_balance_wallet,
+    Icons.smart_toy,
+    Icons.health_and_safety,
+    Icons.calculate,
+  ];
+
+  @override
+  Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('ACROSS ACCESS'),
         backgroundColor: blue,
         foregroundColor: Colors.white,
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Container(
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [blue, darkBlue],
-              ),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'YOUR WORLD. ONE PLATFORM.',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 21,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                SizedBox(height: 12),
-                Text(
-                  'One platform, many possibilities.',
-                  style: TextStyle(color: Colors.white),
-                ),
-                SizedBox(height: 20),
-                Text(
-                  'Created by Ramu Ban',
-                  style: TextStyle(color: Colors.white70),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 20),
-          ...items.map((item) {
-            return Card(
-              margin: const EdgeInsets.only(bottom: 12),
-              child: ListTile(
-                contentPadding: const EdgeInsets.all(16),
-                leading: CircleAvatar(
-                  backgroundColor: lightBlue,
-                  child: Icon(item[1] as IconData, color: blue),
-                ),
-                title: Text(
-                  item[0] as String,
-                  style: const TextStyle(fontWeight: FontWeight.bold),
-                ),
-                trailing: const Icon(Icons.arrow_forward_ios, size: 17),
-                onTap: () => openPage(context, item[2] as Widget),
-              ),
-            );
-          }),
-        ],
-      ),
-    );
-  }
-}
-
-// ================= ACCOUNTING MODEL =================
-
-class Entry {
-  final String date;
-  final String account;
-  final String particulars;
-  final double debit;
-  final double credit;
-
-  Entry({
-    required this.date,
-    required this.account,
-    required this.particulars,
-    required this.debit,
-    required this.credit,
-  });
-}
-
-// ================= ACCOUNTANT =================
-
-class AccountantPage extends StatefulWidget {
-  const AccountantPage({super.key});
-
-  @override
-  State<AccountantPage> createState() => _AccountantPageState();
-}
-
-class _AccountantPageState extends State<AccountantPage> {
-  final List<Entry> entries = [];
-
-  double get totalDebit =>
-      entries.fold(0, (s, e) => s + e.debit);
-
-  double get totalCredit =>
-      entries.fold(0, (s, e) => s + e.credit);
-
-  Future<void> addEntry() async {
-    final result = await Navigator.push<Entry>(
-      context,
-      MaterialPageRoute(builder: (_) => const AddEntryPage()),
-    );
-
-    if (result != null) {
-      setState(() => entries.add(result));
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Accountant Management'),
-        leading: const BackButton(),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          const Text(
-            'Financial Dashboard',
-            style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 12),
-
-          Row(
-            children: [
-              Expanded(child: summaryCard('Total Debit', totalDebit)),
-              const SizedBox(width: 8),
-              Expanded(child: summaryCard('Total Credit', totalCredit)),
-            ],
-          ),
-
-          const SizedBox(height: 12),
-
-          summaryCard(
-            'Difference',
-            (totalDebit - totalCredit).abs(),
-          ),
-
-          const SizedBox(height: 20),
-
-          const Text(
-            'QUICK CALCULATOR',
-            style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 10),
-          const Calculator(),
-
-          const SizedBox(height: 20),
-
-          const Text(
-            'ACCOUNTING MANAGEMENT',
-            style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
-          ),
-
-          const SizedBox(height: 10),
-
-          FilledButton.icon(
-            onPressed: addEntry,
-            icon: const Icon(Icons.add),
-            label: const Text('Add Journal Entry'),
-          ),
-
-          const SizedBox(height: 12),
-
-          bookTile(context, 'Journal Entries',
-              JournalPage(entries: entries)),
-          bookTile(context, 'General Ledger',
-              LedgerPage(entries: entries)),
-          bookTile(context, 'Trial Balance',
-              TrialBalancePage(entries: entries)),
-          bookTile(context, 'Trading Account',
-              AccountReportPage(title: 'Trading Account', entries: entries)),
-          bookTile(context, 'Profit & Loss Account',
-              AccountReportPage(title: 'Profit & Loss Account', entries: entries)),
-          bookTile(context, 'Balance Sheet',
-              AccountReportPage(title: 'Balance Sheet', entries: entries)),
-          bookTile(context, 'Final Accounts',
-              AccountReportPage(title: 'Final Accounts', entries: entries)),
-
-          const SizedBox(height: 20),
-
-          const Text(
-            'BILL AND RECEIPT MANAGEMENT',
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-          ),
-          const SizedBox(height: 8),
-          const Card(
-            child: Padding(
-              padding: EdgeInsets.all(14),
-              child: Text(
-                'Camera / Gallery बाट बिल फोटो Upload गर्ने, OCR बाट '
-                'रकम पढ्ने र Journal Entry स्वतः बनाउने सुविधा '
-                'Android GitHub संस्करणमा जोडिनेछ।',
-              ),
-            ),
-          ),
-
-          const SizedBox(height: 12),
-          const Text(
-            'Created by Ramu Ban',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.grey),
+        title: const Text(
+          'ACROSS ACCESS',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+        actions: [
+          IconButton(
+            onPressed: () {
+              showAboutDialog(
+                context: context,
+                applicationName: 'Across Access',
+                applicationVersion: '1.0 Demo',
+                applicationLegalese: 'Created by Ramu Ban',
+              );
+            },
+            icon: const Icon(Icons.info_outline),
           ),
         ],
       ),
+      body: IndexedStack(index: selected, children: pages),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: selected,
+        onDestinationSelected: (i) => setState(() => selected = i),
+        destinations: List.generate(
+          4,
+          (i) => NavigationDestination(
+            icon: Icon(icons[i]),
+            label: names[i],
+          ),
+        ),
+      ),
     );
   }
 }
 
-Widget summaryCard(String title, double amount) {
-  return Card(
-    color: lightBlue,
-    child: Padding(
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title),
-          const SizedBox(height: 8),
-          Text(
-            '₹${amount.toStringAsFixed(2)}',
+// ---------------- COMMON WIDGETS ----------------
+
+Widget heading(String title, {String? subtitle}) {
+  return Padding(
+    padding: const EdgeInsets.only(bottom: 12, top: 8),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title,
             style: const TextStyle(
-              fontSize: 18,
-              color: darkBlue,
-              fontWeight: FontWeight.bold,
-            ),
+                fontSize: 21,
+                fontWeight: FontWeight.bold,
+                color: darkBlue)),
+        if (subtitle != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(subtitle,
+                style: const TextStyle(color: Colors.black54)),
           ),
-        ],
-      ),
+      ],
     ),
   );
 }
 
-Widget bookTile(BuildContext context, String title, Widget page) {
+Widget panel({required Widget child}) {
   return Card(
+    elevation: 1,
+    color: Colors.white,
+    margin: const EdgeInsets.only(bottom: 12),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(16),
+    ),
+    child: Padding(padding: const EdgeInsets.all(16), child: child),
+  );
+}
+
+Widget actionTile(
+  BuildContext context,
+  String title,
+  String subtitle,
+  IconData icon,
+  VoidCallback onTap,
+) {
+  return Card(
+    color: Colors.white,
     child: ListTile(
-      leading: const Icon(Icons.menu_book, color: blue),
-      title: Text(title),
+      leading: CircleAvatar(
+        backgroundColor: lightBlue,
+        child: Icon(icon, color: blue),
+      ),
+      title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+      subtitle: Text(subtitle),
       trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-      onTap: () => openPage(context, page),
+      onTap: onTap,
     ),
   );
 }
 
-// ================= CALCULATOR =================
+String money(double value) => '₹${value.toStringAsFixed(2)}';
 
-class Calculator extends StatefulWidget {
-  const Calculator({super.key});
-
-  @override
-  State<Calculator> createState() => _CalculatorState();
+void message(BuildContext context, String text) {
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(content: Text(text)),
+  );
 }
 
-class _CalculatorState extends State<Calculator> {
-  final a = TextEditingController();
-  final b = TextEditingController();
+// ---------------- PAYMENT SYSTEM ----------------
 
-  final principal = TextEditingController();
-  final rate = TextEditingController();
-  final time = TextEditingController();
-
-  String operation = '+';
-  String interestType = 'Simple Interest';
-
-  double? result;
-  double? interest;
-  double? total;
-
-  void calculate() {
-    final x = double.tryParse(a.text);
-    final y = double.tryParse(b.text);
-
-    if (x == null || y == null) {
-      show('दुवै नम्बर सही लेख्नुहोस्।');
-      return;
-    }
-
-    double answer = 0;
-
-    switch (operation) {
-      case '+':
-        answer = x + y;
-        break;
-      case '-':
-        answer = x - y;
-        break;
-      case '×':
-        answer = x * y;
-        break;
-      case '÷':
-        if (y == 0) {
-          show('Zero ले भाग गर्न मिल्दैन।');
-          return;
-        }
-        answer = x / y;
-        break;
-    }
-
-    setState(() => result = answer);
-  }
-
-  void calculateInterest() {
-    final p = double.tryParse(principal.text);
-    final r = double.tryParse(rate.text);
-    final t = double.tryParse(time.text);
-
-    if (p == null || r == null || t == null ||
-        p < 0 || r < 0 || t < 0) {
-      show('Principal, Rate र Time सही लेख्नुहोस्।');
-      return;
-    }
-
-    double amount;
-
-    if (interestType == 'Simple Interest') {
-      amount = p + (p * r * t / 100);
-    } else {
-      amount = p * math.pow(1 + r / 100, t).toDouble();
-    }
-
-    setState(() {
-      total = amount;
-      interest = amount - p;
-    });
-  }
-
-  void show(String text) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(text)),
-    );
-  }
+class PaymentPage extends StatefulWidget {
+  const PaymentPage({super.key});
 
   @override
-  void dispose() {
-    a.dispose();
-    b.dispose();
-    principal.dispose();
-    rate.dispose();
-    time.dispose();
-    super.dispose();
-  }
+  State<PaymentPage> createState() => _PaymentPageState();
+}
 
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+class _PaymentPageState extends State<PaymentPage> {
+  double balance = 10000;
+  final List<String> transactions = ['Demo wallet created'];
+  final amountController = TextEditingController();
+  final nameController = TextEditingController();
+
+  void paymentDialog(String type) {
+    amountController.clear();
+    nameController.clear();
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(type),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            const Text(
-              'Basic Calculator',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 10),
-
             TextField(
-              controller: a,
+              controller: nameController,
+              decoration: const InputDecoration(
+                labelText: 'Name / Description',
+              ),
+            ),
+            TextField(
+              controller: amountController,
               keyboardType: TextInputType.number,
               decoration: const InputDecoration(
-                labelText: 'First Number',
-                border: OutlineInputBorder(),
+                labelText: 'Amount',
+                prefixText: '₹ ',
               ),
             ),
-            const SizedBox(height: 8),
-
-            DropdownButtonFormField<String>(
-              value: operation,
-              decoration: const InputDecoration(
-                labelText: 'Operation',
-                border: OutlineInputBorder(),
-              ),
-              items: ['+', '-', '×', '÷'].map((v) {
-                return DropdownMenuItem(value: v, child: Text(v));
-              }).toList(),
-              onChanged: (v) => setState(() => operation = v!),
-            ),
-            const SizedBox(height: 8),
-
-            TextField(
-              controller: b,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'Second Number',
-                border: OutlineInputBorder(),
-              ),
-            ),
-
-            const SizedBox(height: 10),
-
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: calculate,
-                child: const Text('Calculate'),
-              ),
-            ),
-
-            if (result != null)
-              Text(
-                'Result: ${result!.toStringAsFixed(2)}',
-                style: const TextStyle(
-                  fontSize: 20,
-                  color: blue,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-
-            const Divider(height: 32),
-
-            const Text(
-              'Interest Calculator',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-            ),
-
-            const SizedBox(height: 10),
-
-            DropdownButtonFormField<String>(
-              value: interestType,
-              decoration: const InputDecoration(
-                labelText: 'Interest Type',
-                border: OutlineInputBorder(),
-              ),
-              items: ['Simple Interest', 'Compound Interest'].map((v) {
-                return DropdownMenuItem(value: v, child: Text(v));
-              }).toList(),
-              onChanged: (v) => setState(() => interestType = v!),
-            ),
-
-            const SizedBox(height: 8),
-
-            TextField(
-              controller: principal,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'Principal Amount',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 8),
-
-            TextField(
-              controller: rate,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'Interest Rate (%)',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 8),
-
-            TextField(
-              controller: time,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'Time (Years)',
-                border: OutlineInputBorder(),
-              ),
-            ),
-
-            const SizedBox(height: 10),
-
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: calculateInterest,
-                child: const Text('Calculate Interest'),
-              ),
-            ),
-
-            if (interest != null) ...[
-              const SizedBox(height: 12),
-              Text('Interest: ₹${interest!.toStringAsFixed(2)}'),
-              Text(
-                'Total Amount: ₹${total!.toStringAsFixed(2)}',
-                style: const TextStyle(
-                  fontSize: 20,
-                  color: blue,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ],
           ],
         ),
-      ),
-    );
-  }
-}
-
-// ================= ADD JOURNAL =================
-
-class AddEntryPage extends StatefulWidget {
-  const AddEntryPage({super.key});
-
-  @override
-  State<AddEntryPage> createState() => _AddEntryPageState();
-}
-
-class _AddEntryPageState extends State<AddEntryPage> {
-  final account = TextEditingController();
-  final particulars = TextEditingController();
-  final debit = TextEditingController();
-  final credit = TextEditingController();
-
-  @override
-  void dispose() {
-    account.dispose();
-    particulars.dispose();
-    debit.dispose();
-    credit.dispose();
-    super.dispose();
-  }
-
-  void save() {
-    final d = double.tryParse(debit.text) ?? 0;
-    final c = double.tryParse(credit.text) ?? 0;
-
-    if (account.text.trim().isEmpty ||
-        particulars.text.trim().isEmpty ||
-        d < 0 || c < 0 ||
-        (d == 0 && c == 0) ||
-        (d > 0 && c > 0)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Account, Particulars र एउटा रकम सही लेख्नुहोस्।'),
-        ),
-      );
-      return;
-    }
-
-    final now = DateTime.now();
-
-    Navigator.pop(
-      context,
-      Entry(
-        date: '${now.day}/${now.month}/${now.year}',
-        account: account.text.trim(),
-        particulars: particulars.text.trim(),
-        debit: d,
-        credit: c,
-      ),
-    );
-  }
-
-  Widget field(TextEditingController c, String label) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: TextField(
-        controller: c,
-        decoration: InputDecoration(
-          labelText: label,
-          border: const OutlineInputBorder(),
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Journal Entry'),
-        leading: const BackButton(),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          field(account, 'Account Name'),
-          field(particulars, 'Particulars / Description'),
-          TextField(
-            controller: debit,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(
-              labelText: 'Debit Amount',
-              border: OutlineInputBorder(),
-            ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
           ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: credit,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(
-              labelText: 'Credit Amount',
-              border: OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 18),
           FilledButton(
-            onPressed: save,
-            child: const Text('Save Journal Entry'),
+            onPressed: () {
+              final amount = double.tryParse(amountController.text);
+              if (amount == null || amount <= 0) {
+                message(context, 'Enter a valid amount');
+                return;
+              }
+
+              setState(() {
+                if (type == 'Receive') {
+                  balance += amount;
+                } else {
+                  if (amount > balance) {
+                    message(context, 'Insufficient demo balance');
+                    return;
+                  }
+                  balance -= amount;
+                }
+                transactions.insert(
+                  0,
+                  '$type: ${money(amount)} - ${nameController.text}',
+                );
+              });
+              Navigator.pop(ctx);
+            },
+            child: const Text('Confirm Demo'),
           ),
         ],
       ),
     );
   }
-}
-
-// ================= JOURNAL =================
-
-class JournalPage extends StatelessWidget {
-  final List<Entry> entries;
-  const JournalPage({super.key, required this.entries});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Journal Entries')),
-      body: entries.isEmpty
-          ? const Center(child: Text('No Journal Entries Yet'))
-          : SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: SingleChildScrollView(
-                child: DataTable(
-                  columns: const [
-                    DataColumn(label: Text('Date')),
-                    DataColumn(label: Text('Account')),
-                    DataColumn(label: Text('Particulars')),
-                    DataColumn(label: Text('Debit')),
-                    DataColumn(label: Text('Credit')),
-                  ],
-                  rows: entries.map((e) {
-                    return DataRow(cells: [
-                      DataCell(Text(e.date)),
-                      DataCell(Text(e.account)),
-                      DataCell(Text(e.particulars)),
-                      DataCell(Text(e.debit.toStringAsFixed(2))),
-                      DataCell(Text(e.credit.toStringAsFixed(2))),
-                    ]);
-                  }).toList(),
-                ),
-              ),
-            ),
-    );
-  }
-}
-
-// ================= LEDGER =================
-
-class LedgerPage extends StatelessWidget {
-  final List<Entry> entries;
-  const LedgerPage({super.key, required this.entries});
-
-  @override
-  Widget build(BuildContext context) {
-    final Map<String, List<Entry>> groups = {};
-
-    for (final e in entries) {
-      groups.putIfAbsent(e.account, () => []).add(e);
-    }
-
-    return Scaffold(
-      appBar: AppBar(title: const Text('General Ledger')),
-      body: ListView(
-        padding: const EdgeInsets.all(12),
-        children: groups.entries.map((group) {
-          final d = group.value.fold<double>(0, (s, e) => s + e.debit);
-          final c = group.value.fold<double>(0, (s, e) => s + e.credit);
-
-          return Card(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    group.key,
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  Text('Debit: ₹${d.toStringAsFixed(2)}'),
-                  Text('Credit: ₹${c.toStringAsFixed(2)}'),
-                  Text('Balance: ₹${(d - c).abs().toStringAsFixed(2)}'),
-                ],
-              ),
-            ),
-          );
-        }).toList(),
-      ),
-    );
-  }
-}
-
-// ================= TRIAL BALANCE =================
-
-class TrialBalancePage extends StatelessWidget {
-  final List<Entry> entries;
-  const TrialBalancePage({super.key, required this.entries});
-
-  @override
-  Widget build(BuildContext context) {
-    final d = entries.fold<double>(0, (s, e) => s + e.debit);
-    final c = entries.fold<double>(0, (s, e) => s + e.credit);
-
-    return Scaffold(
-      appBar: AppBar(title: const Text('Trial Balance')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          summaryCard('Total Debit', d),
-          summaryCard('Total Credit', c),
-          summaryCard('Difference', (d - c).abs()),
-          Card(
-            child: ListTile(
-              title: const Text('Trial Balance Status'),
-              subtitle: Text(
-                (d - c).abs() < 0.005 ? 'Balanced' : 'Not Balanced',
-              ),
-              leading: Icon(
-                (d - c).abs() < 0.005
-                    ? Icons.check_circle
-                    : Icons.warning,
-                color: (d - c).abs() < 0.005
-                    ? Colors.green
-                    : Colors.orange,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ================= FINANCIAL REPORTS =================
-
-class AccountReportPage extends StatelessWidget {
-  final String title;
-  final List<Entry> entries;
-
-  const AccountReportPage({
-    super.key,
-    required this.title,
-    required this.entries,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final d = entries.fold<double>(0, (s, e) => s + e.debit);
-    final c = entries.fold<double>(0, (s, e) => s + e.credit);
-
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(title),
-        leading: const BackButton(),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Text(
-            title,
-            style: const TextStyle(
-              fontSize: 23,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 15),
-          summaryCard('Total Debit', d),
-          summaryCard('Total Credit', c),
-          summaryCard('Net Difference', (d - c).abs()),
-          const SizedBox(height: 12),
-          const Text(
-            'यो प्रारम्भिक कारोबार सारांश हो। वास्तविक Trading Account, '
-            'Profit & Loss र Balance Sheet बनाउन आय, खर्च, सम्पत्ति, '
-            'दायित्व, पूँजी, Opening Stock र Adjustments छुट्टाछुट्टै '
-            'वर्गीकरण गर्न आवश्यक छ।',
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ================= HEALTH =================
-
-class Disease {
-  final String name;
-  final String nepali;
-  final String symptoms;
-  final String medicine;
-  final String warning;
-
-  const Disease(
-    this.name,
-    this.nepali,
-    this.symptoms,
-    this.medicine,
-    this.warning,
-  );
-}
-
-const diseases = <Disease>[
-  Disease('Common Cold', 'रुघाखोकी',
-      'नाक बग्ने, हाच्छिउँ, घाँटी दुख्ने र खोकी।',
-      'लक्षणअनुसार उपचार हुन्छ। चिकित्सक वा फार्मासिस्टसँग सल्लाह लिनुहोस्।',
-      'सास फेर्न गाह्रो भए अस्पताल जानुहोस्।'),
-
-  Disease('Influenza', 'फ्लु',
-      'ज्वरो, खोकी, शरीर दुख्ने र थकान।',
-      'केही अवस्थामा चिकित्सकले antiviral औषधि दिन सक्छन्।',
-      'गम्भीर लक्षण भए तुरुन्त जाँच गराउनुहोस्।'),
-
-  Disease('Dengue', 'डेंगु',
-      'ज्वरो, शरीर दुख्ने, टाउको दुख्ने र वाकवाकी।',
-      'विशेष antiviral औषधि छैन। Aspirin र Ibuprofen नलिनुहोस्।',
-      'रक्तस्राव वा पेट दुखे तुरुन्त अस्पताल जानुहोस्।'),
-
-  Disease('Malaria', 'मलेरिया',
-      'ज्वरो, जाडो लाग्ने र पसिना आउने।',
-      'परीक्षणपछि चिकित्सकले औषधि निर्धारण गर्छन्।',
-      'भ्रम वा दौरा भए आपत्कालीन सहायता लिनुहोस्।'),
-
-  Disease('Diabetes', 'मधुमेह',
-      'धेरै तिर्खा, बारम्बार पिसाब र थकान।',
-      'औषधि वा Insulin चिकित्सकले निर्धारण गर्छन्।',
-      'रक्तशर्करा नियमित जाँच गर्नुहोस्।'),
-
-  Disease('Hypertension', 'उच्च रक्तचाप',
-      'धेरैजसो अवस्थामा स्पष्ट लक्षण हुँदैन।',
-      'रक्तचापको औषधि चिकित्सकले निर्धारण गर्छन्।',
-      'छाती दुखे तुरुन्त उपचार लिनुहोस्।'),
-
-  Disease('Asthma', 'दम',
-      'खोकी, सिठी आवाज र सास फेर्न गाह्रो।',
-      'Inhaler उपचार चिकित्सकले निर्धारण गर्छन्।',
-      'सास फेर्न अत्यन्त गाह्रो भए आपत्कालीन सहायता लिनुहोस्।'),
-
-  Disease('Pneumonia', 'निमोनिया',
-      'खोकी, ज्वरो, छाती दुख्ने र सास फेर्न गाह्रो।',
-      'कारणअनुसार उपचार फरक हुन्छ।',
-      'सास फेर्न कठिनाइ भए तुरुन्त अस्पताल जानुहोस्।'),
-
-  Disease('Gastritis', 'ग्यास्ट्राइटिस',
-      'पेट पोल्ने, वाकवाकी र अपच।',
-      'कारणअनुसार उपचार चिकित्सकले निर्धारण गर्छन्।',
-      'रगत बान्ता भए तुरुन्त अस्पताल जानुहोस्।'),
-
-  Disease('Migraine', 'माइग्रेन',
-      'टाउको दुख्ने, वाकवाकी र उज्यालो सहन गाह्रो।',
-      'औषधि चिकित्सकले अवस्था हेरेर निर्धारण गर्छन्।',
-      'अचानक अत्यन्त कडा टाउको दुखे जाँच गराउनुहोस्।'),
-];
-
-class HealthPage extends StatefulWidget {
-  const HealthPage({super.key});
-
-  @override
-  State<HealthPage> createState() => _HealthPageState();
-}
-
-class _HealthPageState extends State<HealthPage> {
-  final search = TextEditingController();
 
   @override
   void dispose() {
-    search.dispose();
+    amountController.dispose();
+    nameController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final filtered = diseases.where((d) {
-      final q = search.text.toLowerCase();
-      return d.name.toLowerCase().contains(q) ||
-          d.nepali.contains(q);
-    }).toList();
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Health Information'),
-        leading: const BackButton(),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          const Text(
-            'Disease Library',
-            style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: search,
-            onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(
-              prefixIcon: Icon(Icons.search),
-              hintText: 'Search Disease...',
-              border: OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 12),
-          ...filtered.map((d) {
-            return Card(
-              child: ListTile(
-                leading: const Icon(
-                  Icons.health_and_safety,
-                  color: blue,
-                ),
-                title: Text(d.name),
-                subtitle: Text(d.nepali),
-                trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-                onTap: () => openPage(
-                  context,
-                  DiseasePage(disease: d),
-                ),
-              ),
-            );
-          }),
-          const SizedBox(height: 10),
-          const Text(
-            'यो 10 रोगको सुरुवाती नमुना हो, 500 रोगको पूरा सूची होइन। '
-            'औषधिको विवरण सामान्य जानकारी हो, Prescription होइन।',
-            style: TextStyle(fontSize: 12, color: Colors.grey),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class DiseasePage extends StatelessWidget {
-  final Disease disease;
-  const DiseasePage({super.key, required this.disease});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(disease.name),
-        leading: const BackButton(),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Text(
-            disease.nepali,
-            style: const TextStyle(
-              fontSize: 25,
-              fontWeight: FontWeight.bold,
-              color: blue,
-            ),
-          ),
-          healthCard('Disease Name', disease.name),
-          healthCard('Symptoms / लक्षण', disease.symptoms),
-          healthCard('Medicine Information / औषधि', disease.medicine),
-          healthCard('Warning / सावधानी', disease.warning),
-        ],
-      ),
-    );
-  }
-}
-
-Widget healthCard(String title, String value) {
-  return Card(
-    child: Padding(
+    return ListView(
       padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            style: const TextStyle(
-              color: blue,
-              fontWeight: FontWeight.bold,
+      children: [
+        heading('Payment Dashboard',
+            subtitle: 'Your money management space'),
+        Container(
+          padding: const EdgeInsets.all(22),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [blue, darkBlue],
             ),
+            borderRadius: BorderRadius.circular(20),
           ),
-          const SizedBox(height: 8),
-          Text(value),
-        ],
-      ),
-    ),
-  );
-}
-
-// ================= ONLINE DOCTOR =================
-
-class DoctorPage extends StatelessWidget {
-  const DoctorPage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final services = [
-      'Doctor Registration',
-      'Patient Registration',
-      'Book Appointment',
-      'Video Consultation',
-      'Doctor Chat',
-      'Prescription Management',
-      'Medical History',
-      'Doctor Availability',
-    ];
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Online Doctor'),
-        leading: const BackButton(),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          const Text(
-            'Doctor & Patient Center',
-            style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 12),
-          ...services.map((service) {
-            return Card(
-              child: ListTile(
-                leading: const Icon(Icons.medical_services, color: blue),
-                title: Text(service),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => openPage(
-                  context,
-                  DoctorServicePage(title: service),
-                ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('DEMO WALLET BALANCE',
+                  style: TextStyle(color: Colors.white70)),
+              const SizedBox(height: 12),
+              Text(
+                money(balance),
+                style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 32,
+                    fontWeight: FontWeight.bold),
               ),
-            );
-          }),
-          const Text(
-            'वास्तविक Doctor Booking, Video र Chat का लागि '
-            'Verified Doctor र Secure Backend आवश्यक हुन्छ।',
-            style: TextStyle(fontSize: 12, color: Colors.grey),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class DoctorServicePage extends StatelessWidget {
-  final String title;
-  const DoctorServicePage({super.key, required this.title});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(title),
-        leading: const BackButton(),
-      ),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Text(
-            '$title\n\nयस पेजमा वास्तविक सेवा सञ्चालनका लागि '
-            'Registration र Secure Backend जोडिनेछ।',
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 19),
+              const SizedBox(height: 8),
+              const Text('Across Access Wallet',
+                  style: TextStyle(color: Colors.white)),
+            ],
           ),
         ),
-      ),
+        const SizedBox(height: 18),
+        Row(
+          children: [
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: () => paymentDialog('Send'),
+                icon: const Icon(Icons.send),
+                label: const Text('Send'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: () => paymentDialog('Receive'),
+                icon: const Icon(Icons.call_received),
+                label: const Text('Receive'),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: () => paymentDialog('Withdraw'),
+          icon: const Icon(Icons.account_balance),
+          label: const Text('Withdraw'),
+        ),
+        heading('Account Management'),
+        panel(
+          child: const Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Wallet ID: DEMO-001'),
+              SizedBox(height: 8),
+              Text('Account Status: Demo'),
+              SizedBox(height: 8),
+              Text('Real bank connection: Not connected'),
+            ],
+          ),
+        ),
+        heading('Transaction History'),
+        if (transactions.isEmpty)
+          const Text('No transactions yet'),
+        ...transactions.map(
+          (t) => Card(
+            child: ListTile(
+              leading: const Icon(Icons.receipt_long, color: blue),
+              title: Text(t),
+            ),
+          ),
+        ),
+        panel(
+          child: const Text(
+            'Important: This is a demonstration wallet. '
+            'It does not transfer real money or connect to a bank. '
+            'A secure payment provider and backend are required.',
+          ),
+        ),
+      ],
     );
   }
 }
 
-// ================= ACROSS AI =================
+// ---------------- ACROSS AI ----------------
 
-class AiPage extends StatefulWidget {
-  const AiPage({super.key});
+class AIPage extends StatefulWidget {
+  const AIPage({super.key});
 
   @override
-  State<AiPage> createState() => _AiPageState();
+  State<AIPage> createState() => _AIPageState();
 }
 
-class _AiPageState extends State<AiPage> {
+class _AIPageState extends State<AIPage> {
   final controller = TextEditingController();
-  final messages = <String>[];
+  final List<Map<String, String>> chats = [
+    {
+      'role': 'AI',
+      'text': 'Welcome to Across AI. How can I help you today?'
+    }
+  ];
+
+  void send() {
+    final value = controller.text.trim();
+    if (value.isEmpty) return;
+
+    setState(() {
+      chats.add({'role': 'You', 'text': value});
+      chats.add({
+        'role': 'AI',
+        'text':
+            'Thank you for your question. This is the Across AI demo dashboard. '
+                'Connect an AI API to receive real AI-generated answers.'
+      });
+    });
+    controller.clear();
+  }
 
   @override
   void dispose() {
@@ -1128,69 +380,844 @@ class _AiPageState extends State<AiPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Across AI'),
-        leading: const BackButton(),
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: heading('Across AI',
+              subtitle: 'One intelligent assistant for many possibilities'),
+        ),
+        Expanded(
+          child: ListView.builder(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            itemCount: chats.length,
+            itemBuilder: (context, index) {
+              final chat = chats[index];
+              final isUser = chat['role'] == 'You';
+              return Align(
+                alignment:
+                    isUser ? Alignment.centerRight : Alignment.centerLeft,
+                child: Container(
+                  constraints: const BoxConstraints(maxWidth: 300),
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: isUser ? lightBlue : Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Text('${chat['role']}: ${chat['text']}'),
+                ),
+              );
+            },
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: controller,
+                  decoration: const InputDecoration(
+                    hintText: 'Ask Across AI...',
+                    border: OutlineInputBorder(),
+                  ),
+                  onSubmitted: (_) => send(),
+                ),
+              ),
+              IconButton(
+                onPressed: send,
+                icon: const Icon(Icons.send, color: blue),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// ---------------- HEALTH SYSTEM ----------------
+
+class HealthPage extends StatefulWidget {
+  const HealthPage({super.key});
+
+  @override
+  State<HealthPage> createState() => _HealthPageState();
+}
+
+class _HealthPageState extends State<HealthPage> {
+  final searchController = TextEditingController();
+
+  final List<String> diseases = const [
+    'Common Cold', 'Influenza (Flu)', 'COVID-19', 'Pneumonia',
+    'Tuberculosis', 'Asthma', 'Bronchitis', 'COPD',
+    'Sinusitis', 'Allergic Rhinitis', 'Hypertension',
+    'Low Blood Pressure', 'Heart Disease', 'Heart Attack',
+    'Stroke', 'Diabetes Type 1', 'Diabetes Type 2',
+    'Hypoglycemia', 'Obesity', 'High Cholesterol',
+    'Anemia', 'Iron Deficiency', 'Thalassemia', 'Dengue',
+    'Malaria', 'Typhoid', 'Cholera', 'Diarrhea',
+    'Constipation', 'Food Poisoning', 'Gastritis',
+    'Acid Reflux', 'Peptic Ulcer', 'Appendicitis',
+    'Hepatitis A', 'Hepatitis B', 'Hepatitis C',
+    'Jaundice', 'Fatty Liver', 'Kidney Stones',
+    'Chronic Kidney Disease', 'Urinary Tract Infection',
+    'Urinary Incontinence', 'Migraine', 'Tension Headache',
+    'Epilepsy', 'Meningitis', 'Parkinson Disease',
+    'Alzheimer Disease', 'Depression', 'Anxiety Disorder',
+    'Insomnia', 'Bipolar Disorder', 'Schizophrenia',
+    'Arthritis', 'Osteoarthritis', 'Rheumatoid Arthritis',
+    'Osteoporosis', 'Back Pain', 'Sciatica',
+    'Gout', 'Skin Allergy', 'Eczema', 'Psoriasis',
+    'Acne', 'Ringworm', 'Scabies', 'Chickenpox',
+    'Measles', 'Mumps', 'Rubella', 'Conjunctivitis',
+    'Cataract', 'Glaucoma', 'Dental Caries',
+    'Gum Disease', 'Ear Infection', 'Tonsillitis',
+    'Thyroid Disease', 'Hypothyroidism', 'Hyperthyroidism',
+    'PCOS', 'Endometriosis', 'Menstrual Disorders',
+    'Urinary Stones', 'Prostate Enlargement',
+    'Pregnancy Complications', 'Piles',
+    'Anal Fissure', 'Hernia', 'Varicose Veins',
+    'Cancer', 'Breast Cancer', 'Lung Cancer',
+    'Colorectal Cancer', 'Leukemia', 'Sepsis',
+    'Snake Bite', 'Heat Stroke'
+  ];
+
+  List<String> get filtered {
+    final q = searchController.text.toLowerCase();
+    return diseases.where((d) => d.toLowerCase().contains(q)).toList();
+  }
+
+  void diseaseDetails(String name) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(name),
+        content: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('ABOUT',
+                  style: TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 5),
+              Text(
+                '$name is a health condition that needs assessment '
+                'based on the person, medical history and clinical findings.',
+              ),
+              const SizedBox(height: 12),
+              const Text('POSSIBLE SYMPTOMS',
+                  style: TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 5),
+              const Text(
+                'Symptoms depend on the condition and may differ between '
+                'people. A qualified health professional should assess '
+                'new, severe or persistent symptoms.',
+              ),
+              const SizedBox(height: 12),
+              const Text('TESTS AND TREATMENT',
+                  style: TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 5),
+              const Text(
+                'Diagnosis may require a physical examination or tests. '
+                'Treatment depends on the confirmed diagnosis and should '
+                'be decided by a qualified clinician.',
+              ),
+              const SizedBox(height: 12),
+              const Text('MEDICINE SAFETY',
+                  style: TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 5),
+              const Text(
+                'No medicine or dose is prescribed here. Do not start, '
+                'stop or share medicines without professional advice. '
+                'Medicine choice depends on age, allergies, pregnancy, '
+                'other conditions and possible interactions.',
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'Seek emergency help for severe breathing difficulty, '
+                'chest pain, unconsciousness, seizures, severe bleeding '
+                'or sudden weakness. Snake bites require immediate '
+                'emergency medical care. Do not wait for symptoms.',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Close'),
+          ),
+        ],
       ),
-      body: Column(
-        children: [
-          const Padding(
-            padding: EdgeInsets.all(16),
-            child: Text(
-              'ACROSS AI ASSISTANT',
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+    );
+  }
+
+  void appointmentDialog() {
+    final name = TextEditingController();
+    final phone = TextEditingController();
+    final reason = TextEditingController();
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Doctor Appointment Request'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: name,
+                decoration: const InputDecoration(labelText: 'Patient Name'),
+              ),
+              TextField(
+                controller: phone,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(labelText: 'Phone Number'),
+              ),
+              TextField(
+                controller: reason,
+                decoration: const InputDecoration(labelText: 'Reason'),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              message(context,
+                  'Demo request recorded on this screen only. No doctor has been booked.');
+            },
+            child: const Text('Submit Demo Request'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        heading('Health Dashboard',
+            subtitle: 'Health information and doctor services'),
+        Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: blue,
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: const Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.health_and_safety,
+                  color: Colors.white, size: 35),
+              SizedBox(height: 8),
+              Text('Your Health Matters',
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold)),
+              Text('Learn, understand and seek professional care.',
+                  style: TextStyle(color: Colors.white)),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        actionTile(
+          context,
+          'Online Doctor Dashboard',
+          'Appointment request demo',
+          Icons.medical_services,
+          appointmentDialog,
+        ),
+        actionTile(
+          context,
+          'Emergency Information',
+          'When to seek urgent medical care',
+          Icons.emergency,
+          () {
+            showDialog(
+              context: context,
+              builder: (ctx) => AlertDialog(
+                title: const Text('Emergency Help'),
+                content: const Text(
+                  'For chest pain, severe breathing difficulty, '
+                  'stroke signs, unconsciousness, severe bleeding, '
+                  'poisoning or snake bite, seek emergency medical help '
+                  'immediately. Do not rely on this app for emergencies.',
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    child: const Text('Close'),
+                  )
+                ],
+              ),
+            );
+          },
+        ),
+        heading('Health Information',
+            subtitle: '${diseases.length} health topics'),
+        TextField(
+          controller: searchController,
+          decoration: InputDecoration(
+            hintText: 'Search health topic...',
+            prefixIcon: const Icon(Icons.search),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
             ),
           ),
-          Expanded(
-            child: messages.isEmpty
-                ? const Center(
-                    child: Text('Welcome to Across AI'),
-                  )
-                : ListView(
-                    padding: const EdgeInsets.all(12),
-                    children: messages.map((m) {
-                      return Align(
-                        alignment: Alignment.centerRight,
-                        child: Card(
-                          color: lightBlue,
-                          child: Padding(
-                            padding: const EdgeInsets.all(12),
-                            child: Text(m),
-                          ),
-                        ),
-                      );
-                    }).toList(),
-                  ),
+          onChanged: (_) => setState(() {}),
+        ),
+        const SizedBox(height: 10),
+        ...filtered.map(
+          (d) => Card(
+            child: ListTile(
+              leading: const CircleAvatar(
+                backgroundColor: lightBlue,
+                child: Icon(Icons.health_and_safety, color: blue),
+              ),
+              title: Text(d),
+              trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+              onTap: () => diseaseDetails(d),
+            ),
           ),
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: Row(
+        ),
+        panel(
+          child: const Text(
+            'Medical information only. This is not a diagnosis or '
+            'prescription service. The current disease pages are topic '
+            'placeholders, not verified individual medical guides. '
+            'Consult a qualified doctor for diagnosis and treatment.',
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// ---------------- ACCOUNTANT MANAGEMENT ----------------
+
+class JournalEntry {
+  final String date;
+  final String description;
+  final String debit;
+  final String credit;
+  final double amount;
+
+  JournalEntry({
+    required this.date,
+    required this.description,
+    required this.debit,
+    required this.credit,
+    required this.amount,
+  });
+}
+
+class AccountantPage extends StatefulWidget {
+  const AccountantPage({super.key});
+
+  @override
+  State<AccountantPage> createState() => _AccountantPageState();
+}
+
+class _AccountantPageState extends State<AccountantPage> {
+  final List<JournalEntry> entries = [];
+  final descriptionController = TextEditingController();
+  final amountController = TextEditingController();
+
+  final List<String> accounts = [
+    'Cash',
+    'Bank',
+    'Capital',
+    'Sales',
+    'Service Income',
+    'Purchase',
+    'Rent Expense',
+    'Salary Expense',
+    'Electricity Expense',
+    'Transport Expense',
+    'Equipment',
+    'Loan Payable',
+    'Accounts Receivable',
+    'Accounts Payable',
+  ];
+
+  String selectedType = 'Income';
+  String selectedAccount = 'Cash';
+
+  double debitTotal(String account) {
+    return entries
+        .where((e) => e.debit == account)
+        .fold(0, (sum, e) => sum + e.amount);
+  }
+
+  double creditTotal(String account) {
+    return entries
+        .where((e) => e.credit == account)
+        .fold(0, (sum, e) => sum + e.amount);
+  }
+
+  double get totalDebit =>
+      entries.fold(0, (sum, e) => sum + e.amount);
+
+  double get totalCredit =>
+      entries.fold(0, (sum, e) => sum + e.amount);
+
+  double get cashBalance =>
+      debitTotal('Cash') - creditTotal('Cash');
+
+  double get bankBalance =>
+      debitTotal('Bank') - creditTotal('Bank');
+
+  double get incomeTotal =>
+      creditTotal('Sales') +
+      creditTotal('Service Income');
+
+  double get expenseTotal =>
+      debitTotal('Purchase') +
+      debitTotal('Rent Expense') +
+      debitTotal('Salary Expense') +
+      debitTotal('Electricity Expense') +
+      debitTotal('Transport Expense');
+
+  double get profit => incomeTotal - expenseTotal;
+
+  void addEntry() {
+    descriptionController.clear();
+    amountController.clear();
+    selectedType = 'Income';
+    selectedAccount = 'Cash';
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialog) => AlertDialog(
+          title: const Text('Add Accounting Entry'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Expanded(
-                  child: TextField(
-                    controller: controller,
-                    decoration: const InputDecoration(
-                      hintText: 'Message Across AI...',
-                      border: OutlineInputBorder(),
-                    ),
+                DropdownButtonFormField<String>(
+                  value: selectedType,
+                  decoration: const InputDecoration(labelText: 'Entry Type'),
+                  items: const [
+                    DropdownMenuItem(value: 'Income', child: Text('Income')),
+                    DropdownMenuItem(value: 'Expense', child: Text('Expense')),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) {
+                      setDialog(() => selectedType = v);
+                    }
+                  },
+                ),
+                TextField(
+                  controller: descriptionController,
+                  decoration:
+                      const InputDecoration(labelText: 'Description'),
+                ),
+                TextField(
+                  controller: amountController,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Amount',
+                    prefixText: '₹ ',
                   ),
                 ),
-                IconButton(
-                  icon: const Icon(Icons.send, color: blue),
-                  onPressed: () {
-                    if (controller.text.trim().isNotEmpty) {
-                      setState(() {
-                        messages.add(controller.text.trim());
-                        controller.clear();
-                      });
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  value: selectedAccount,
+                  decoration:
+                      const InputDecoration(labelText: 'Account / Method'),
+                  items: const [
+                    DropdownMenuItem(value: 'Cash', child: Text('Cash')),
+                    DropdownMenuItem(value: 'Bank', child: Text('Bank')),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) {
+                      setDialog(() => selectedAccount = v);
                     }
                   },
                 ),
               ],
             ),
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final amount = double.tryParse(amountController.text);
+                if (amount == null || amount <= 0) {
+                  message(context, 'Enter a valid amount');
+                  return;
+                }
+
+                final description =
+                    descriptionController.text.trim().isEmpty
+                        ? selectedType
+                        : descriptionController.text.trim();
+
+                setState(() {
+                  if (selectedType == 'Income') {
+                    entries.add(
+                      JournalEntry(
+                        date: DateTime.now().toString().substring(0, 10),
+                        description: description,
+                        debit: selectedAccount,
+                        credit: 'Service Income',
+                        amount: amount,
+                      ),
+                    );
+                  } else {
+                    entries.add(
+                      JournalEntry(
+                        date: DateTime.now().toString().substring(0, 10),
+                        description: description,
+                        debit: 'Rent Expense',
+                        credit: selectedAccount,
+                        amount: amount,
+                      ),
+                    );
+                  }
+                });
+                Navigator.pop(ctx);
+              },
+              child: const Text('Save Entry'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void showReport(String title, Widget content) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ReportPage(title: title, child: content),
+      ),
+    );
+  }
+
+  Widget reportRow(String title, double value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 7),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Expanded(child: Text(title)),
+          Text(money(value),
+              style: const TextStyle(fontWeight: FontWeight.bold)),
         ],
+      ),
+    );
+  }
+
+  Widget ledgerView() {
+    return ListView(
+      shrinkWrap: true,
+      children: accounts.map((account) {
+        final debit = debitTotal(account);
+        final credit = creditTotal(account);
+        final balance = debit - credit;
+        return panel(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(account,
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+              reportRow('Total Debit', debit),
+              reportRow('Total Credit', credit),
+              reportRow(
+                balance >= 0 ? 'Debit Balance' : 'Credit Balance',
+                balance.abs(),
+              ),
+            ],
+          ),
+        );
+      }).toList(),
+    );
+  }
+
+  Widget trialBalanceView() {
+    return Column(
+      children: [
+        ...accounts.map((account) {
+          final difference = debitTotal(account) - creditTotal(account);
+          return ListTile(
+            title: Text(account),
+            trailing: Text(
+              difference >= 0
+                  ? 'Dr ${money(difference)}'
+                  : 'Cr ${money(difference.abs())}',
+            ),
+          );
+        }),
+        const Divider(),
+        reportRow('Total Debit', totalDebit),
+        reportRow('Total Credit', totalCredit),
+        reportRow('Difference', (totalDebit - totalCredit).abs()),
+      ],
+    );
+  }
+
+  Widget cashBookView() {
+    return Column(
+      children: [
+        reportRow('Cash Received', debitTotal('Cash')),
+        reportRow('Cash Paid', creditTotal('Cash')),
+        const Divider(),
+        reportRow('Cash Balance', cashBalance),
+        const SizedBox(height: 12),
+        reportRow('Bank Received', debitTotal('Bank')),
+        reportRow('Bank Paid', creditTotal('Bank')),
+        reportRow('Bank Balance', bankBalance),
+      ],
+    );
+  }
+
+  Widget profitLossView() {
+    return Column(
+      children: [
+        reportRow('Sales', creditTotal('Sales')),
+        reportRow('Service Income', creditTotal('Service Income')),
+        reportRow('Total Income', incomeTotal),
+        const Divider(),
+        reportRow('Purchases', debitTotal('Purchase')),
+        reportRow('Rent', debitTotal('Rent Expense')),
+        reportRow('Salary', debitTotal('Salary Expense')),
+        reportRow('Electricity', debitTotal('Electricity Expense')),
+        reportRow('Transport', debitTotal('Transport Expense')),
+        reportRow('Total Expenses', expenseTotal),
+        const Divider(),
+        reportRow('Net Profit / Loss', profit),
+      ],
+    );
+  }
+
+  Widget balanceSheetView() {
+    final assets = cashBalance +
+        bankBalance +
+        (debitTotal('Equipment') - creditTotal('Equipment')) +
+        (debitTotal('Accounts Receivable') -
+            creditTotal('Accounts Receivable'));
+
+    final liabilities =
+        creditTotal('Loan Payable') -
+            debitTotal('Loan Payable') +
+        creditTotal('Accounts Payable') -
+            debitTotal('Accounts Payable');
+
+    final capital =
+        creditTotal('Capital') - debitTotal('Capital');
+
+    return Column(
+      children: [
+        heading('Assets'),
+        reportRow('Cash', cashBalance),
+        reportRow('Bank', bankBalance),
+        reportRow(
+          'Equipment',
+          debitTotal('Equipment') - creditTotal('Equipment'),
+        ),
+        reportRow(
+          'Accounts Receivable',
+          debitTotal('Accounts Receivable') -
+              creditTotal('Accounts Receivable'),
+        ),
+        reportRow('Total Assets', assets),
+        const Divider(),
+        heading('Liabilities'),
+        reportRow('Loan Payable', creditTotal('Loan Payable')),
+        reportRow('Accounts Payable', creditTotal('Accounts Payable')),
+        reportRow('Total Liabilities', liabilities),
+        const Divider(),
+        heading('Owner Equity'),
+        reportRow('Capital', capital),
+        reportRow('Current Period Profit / Loss', profit),
+        reportRow('Total Equity', capital + profit),
+        const Divider(),
+        reportRow('Liabilities + Equity', liabilities + capital + profit),
+      ],
+    );
+  }
+
+  Widget journalView() {
+    if (entries.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.all(20),
+        child: Text('No journal entries yet. Add your first entry.'),
+      );
+    }
+
+    return Column(
+      children: entries.reversed.map((e) {
+        return panel(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(e.description,
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+              Text('Date: ${e.date}'),
+              const SizedBox(height: 6),
+              Text('Debit: ${e.debit}'),
+              Text('Credit: ${e.credit}'),
+              Text('Amount: ${money(e.amount)}'),
+            ],
+          ),
+        );
+      }).toList(),
+    );
+  }
+
+  @override
+  void dispose() {
+    descriptionController.dispose();
+    amountController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        heading('Accountant Management',
+            subtitle: 'Business accounting dashboard'),
+        Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: darkBlue,
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Net Profit / Loss',
+                  style: TextStyle(color: Colors.white70)),
+              const SizedBox(height: 8),
+              Text(
+                money(profit),
+                style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 30,
+                    fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Cash: ${money(cashBalance)}  |  Bank: ${money(bankBalance)}',
+                style: const TextStyle(color: Colors.white),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        FilledButton.icon(
+          onPressed: addEntry,
+          icon: const Icon(Icons.add),
+          label: const Text('Add Income / Expense Entry'),
+        ),
+        heading('Accounting Reports'),
+        actionTile(
+          context,
+          'Journal',
+          'All debit and credit transactions',
+          Icons.menu_book,
+          () => showReport('Journal', journalView()),
+        ),
+        actionTile(
+          context,
+          'Ledger',
+          'Account-wise debit and credit balances',
+          Icons.book,
+          () => showReport('Ledger', ledgerView()),
+        ),
+        actionTile(
+          context,
+          'Trial Balance',
+          'Check debit and credit totals',
+          Icons.balance,
+          () => showReport('Trial Balance', trialBalanceView()),
+        ),
+        actionTile(
+          context,
+          'Cash Book',
+          'Cash and bank transactions summary',
+          Icons.payments,
+          () => showReport('Cash Book', cashBookView()),
+        ),
+        actionTile(
+          context,
+          'Profit & Loss Account',
+          'Income, expenses and net result',
+          Icons.trending_up,
+          () => showReport('Profit & Loss', profitLossView()),
+        ),
+        actionTile(
+          context,
+          'Balance Sheet',
+          'Assets, liabilities and owner equity',
+          Icons.account_balance,
+          () => showReport('Balance Sheet', balanceSheetView()),
+        ),
+        heading('Recent Journal Entries'),
+        journalView(),
+        panel(
+          child: const Text(
+            'Accounting note: This is a starter demonstration. '
+            'Income and expense entries use simplified accounts. '
+            'A complete business accounting system needs editable '
+            'chart of accounts, opening balances, tax rules, '
+            'adjustments, closing entries and persistent storage. '
+            'Verify reports before using them for real business or tax filing.',
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// ---------------- REPORT PAGE ----------------
+
+class ReportPage extends StatelessWidget {
+  final String title;
+  final Widget child;
+
+  const ReportPage({
+    super.key,
+    required this.title,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(title),
+        backgroundColor: blue,
+        foregroundColor: Colors.white,
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [child],
       ),
     );
   }
