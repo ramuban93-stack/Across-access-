@@ -1,21 +1,19 @@
 
-name: Create Flutter Project
+name: Across Access Android Build
 
 on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  setup:
+  build:
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          persist-credentials: true
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -29,17 +27,18 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Create Flutter Android project
-        run: |
-          flutter create --platforms=android --org com.ramuban --project-name acrossaccess .
-          mkdir -p lib
-          cp main.dart lib/main.dart
-          flutter pub get
+      - name: Check Flutter version
+        run: flutter --version
 
-      - name: Save project structure
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add .
-          git diff --cached --quiet || git commit -m "Create Flutter Android project structure"
-          git push
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build Android APK
+        run: flutter build apk --debug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: across-access-debug-apk
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
