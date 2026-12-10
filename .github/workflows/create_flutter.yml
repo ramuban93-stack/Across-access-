@@ -38,7 +38,7 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Generate missing Gradle Wrapper
+      - name: Generate Gradle Wrapper
         run: |
           FLUTTER_BIN="$(command -v flutter)"
           FLUTTER_SDK="$(cd "$(dirname "$FLUTTER_BIN")/.." && pwd)"
@@ -50,7 +50,7 @@ jobs:
       - name: Get Android SHA-1
         run: |
           cd android
-          ./gradlew signingReport
+          ./gradlew :app:signingReport --console=plain
 
       - name: Build Android APK
         run: flutter build apk --debug
