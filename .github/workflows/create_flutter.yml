@@ -50,11 +50,12 @@ jobs:
       - name: Generate Android Debug Keystore
         run: |
           mkdir -p "$HOME/.android"
+
           if [ ! -f "$HOME/.android/debug.keystore" ]; then
             keytool -genkeypair -v \
               -keystore "$HOME/.android/debug.keystore" \
               -storepass android \
-              -alias androiddebugkey \
+              -alias AndroidDebugKey \
               -keypass android \
               -dname "CN=Android Debug,O=Android,C=US" \
               -keyalg RSA \
@@ -63,8 +64,19 @@ jobs:
               -noprompt
           fi
 
+          test -f "$HOME/.android/debug.keystore"
+
       - name: Get Android SHA-1
         run: |
+          echo "========== ANDROID SHA-1 =========="
+
+          keytool -list -v \
+            -keystore "$HOME/.android/debug.keystore" \
+            -storepass android \
+            -alias AndroidDebugKey | grep -E 'SHA1:|SHA-1:'
+
+          echo "==================================="
+
           cd android
           ./gradlew :app:signingReport --console=plain
 
