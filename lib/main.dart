@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_ai/firebase_ai.dart';
 
 const blue = Color(0xFF1877F2);
 const darkBlue = Color(0xFF123B70);
@@ -45,7 +46,7 @@ class AcrossAccessApp extends StatelessWidget {
 }
 
 // =====================================================
-// FIREBASE AUTH GATE
+// AUTHENTICATION
 // =====================================================
 
 class AuthGate extends StatelessWidget {
@@ -64,20 +65,13 @@ class AuthGate extends StatelessWidget {
 
         if (snapshot.hasError) {
           return Scaffold(
-            body: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Text('Authentication error: ${snapshot.error}'),
-              ),
-            ),
+            body: Center(child: Text('Authentication error: ${snapshot.error}')),
           );
         }
 
-        if (snapshot.data != null) {
-          return const HomePage();
-        }
-
-        return const LoginPage();
+        return snapshot.data != null
+            ? const HomePage()
+            : const LoginPage();
       },
     );
   }
@@ -93,6 +87,7 @@ class LoginPage extends StatefulWidget {
 class _LoginPageState extends State<LoginPage> {
   final email = TextEditingController();
   final password = TextEditingController();
+
   bool registerMode = false;
   bool loading = false;
   bool hidePassword = true;
@@ -116,10 +111,7 @@ class _LoginPageState extends State<LoginPage> {
     try {
       if (registerMode) {
         final credential = await FirebaseAuth.instance
-            .createUserWithEmailAndPassword(
-          email: e,
-          password: p,
-        );
+            .createUserWithEmailAndPassword(email: e, password: p);
 
         await FirebaseFirestore.instance
             .collection('users')
@@ -135,11 +127,9 @@ class _LoginPageState extends State<LoginPage> {
         );
       }
     } on FirebaseAuthException catch (error) {
-      if (!mounted) return;
-      toast(context, authError(error));
+      if (mounted) toast(context, authError(error));
     } catch (error) {
-      if (!mounted) return;
-      toast(context, 'Error: $error');
+      if (mounted) toast(context, 'Error: $error');
     } finally {
       if (mounted) setState(() => loading = false);
     }
@@ -158,7 +148,7 @@ class _LoginPageState extends State<LoginPage> {
       case 'invalid-credential':
         return 'Incorrect email or password.';
       case 'network-request-failed':
-        return 'Please check your internet connection.';
+        return 'Check your internet connection.';
       default:
         return e.message ?? 'Authentication failed.';
     }
@@ -207,7 +197,6 @@ class _LoginPageState extends State<LoginPage> {
                     color: darkBlue,
                     fontSize: 26,
                     fontWeight: FontWeight.bold,
-                    letterSpacing: 1,
                   ),
                 ),
                 const Text('One platform, many possibilities'),
@@ -289,10 +278,7 @@ class _LoginPageState extends State<LoginPage> {
                     ],
                   ),
                 ),
-                const Text(
-                  'Secure account access powered by Firebase.',
-                  style: TextStyle(color: Colors.black54),
-                ),
+                const Text('Secure account access powered by Firebase.'),
               ],
             ),
           ),
@@ -303,7 +289,7 @@ class _LoginPageState extends State<LoginPage> {
 }
 
 // =====================================================
-// COMMON UI HELPERS
+// COMMON HELPERS
 // =====================================================
 
 Widget sectionTitle(String title, {String? subtitle}) => Padding(
@@ -331,13 +317,8 @@ Widget whiteCard(Widget child) => Card(
   color: Colors.white,
   elevation: 1,
   margin: const EdgeInsets.only(bottom: 12),
-  shape: RoundedRectangleBorder(
-    borderRadius: BorderRadius.circular(16),
-  ),
-  child: Padding(
-    padding: const EdgeInsets.all(16),
-    child: child,
-  ),
+  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+  child: Padding(padding: const EdgeInsets.all(16), child: child),
 );
 
 Widget menuTile(
@@ -455,7 +436,7 @@ class _HomePageState extends State<HomePage> {
 }
 
 // =====================================================
-// PAYMENT SYSTEM - DEMO ONLY
+// PAYMENT - DEMO WALLET ONLY
 // =====================================================
 
 class PaymentPage extends StatefulWidget {
@@ -663,7 +644,7 @@ class _PaymentPageState extends State<PaymentPage> {
 }
 
 // =====================================================
-// ACROSS AI - DEMO CHAT
+// ACROSS AI - FIREBASE GEMINI
 // =====================================================
 
 class AIPage extends StatefulWidget {
@@ -677,32 +658,87 @@ class _AIPageState extends State<AIPage> {
   final input = TextEditingController();
   final scroll = ScrollController();
 
+  late final ChatSession chat;
+  bool loading = false;
+  String? aiError;
+
   final messages = <Map<String, String>>[
     {
       'role': 'Across AI',
       'text':
-          'नमस्कार! म Across AI Demo हुँ। तपाईं आफ्नो प्रश्न लेख्न सक्नुहुन्छ। '
-          'वास्तविक AI उत्तरका लागि सुरक्षित backend र AI API जोड्नुपर्छ।',
+          'नमस्कार! म Across AI हुँ। तपाईं नेपाली, हिन्दी वा अंग्रेजीमा '
+          'आफ्नो प्रश्न सोध्न सक्नुहुन्छ।',
     },
   ];
 
-  void send() {
-    final q = input.text.trim();
-    if (q.isEmpty) return;
+  @override
+  void initState() {
+    super.initState();
+    final model = FirebaseAI.googleAI().generativeModel(
+      model: 'gemini-2.5-flash',
+    );
+    chat = model.startChat();
+  }
 
-    setState(() {
-      messages.add({'role': 'You', 'text': q});
-      messages.add({
-        'role': 'Across AI Demo',
-        'text':
-            'तपाईंको प्रश्न प्राप्त भयो: "$q"\n\n'
-            'यो अहिले Demo Chat हो। वास्तविक AI उत्तर, नेपाली/हिन्दी/अंग्रेजी '
-            'भाषा र chat history सक्रिय गर्न सुरक्षित AI backend जोडिनेछ।',
-      });
-    });
+  Future<void> send() async {
+    final question = input.text.trim();
+    if (question.isEmpty || loading) return;
 
     input.clear();
 
+    setState(() {
+      messages.add({'role': 'You', 'text': question});
+      loading = true;
+      aiError = null;
+    });
+
+    _scrollToBottom();
+
+    try {
+      final response = await chat.sendMessage(
+        Content.text(
+          'You are Across AI, a helpful multilingual assistant. '
+          'Reply in the same language as the user. '
+          'Be clear, accurate and respectful. '
+          'For medical, legal or financial matters, provide general '
+          'information and encourage qualified professional advice.\n\n'
+          'User question: $question',
+        ),
+      );
+
+      final answer = response.text;
+
+      if (answer == null || answer.trim().isEmpty) {
+        throw Exception('AI returned an empty response.');
+      }
+
+      if (!mounted) return;
+
+      setState(() {
+        messages.add({'role': 'Across AI', 'text': answer.trim()});
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        aiError = e.toString();
+        messages.add({
+          'role': 'Across AI',
+          'text':
+              'माफ गर्नुहोस्, अहिले AI उत्तर प्राप्त हुन सकेन। '
+              'Internet connection, Firebase AI Logic र App Check '
+              'configuration जाँच गर्नुहोस्।',
+        });
+      });
+    } finally {
+      if (mounted) {
+        setState(() => loading = false);
+        _scrollToBottom();
+      }
+    }
+  }
+
+  void _scrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (scroll.hasClients) {
         scroll.animateTo(
@@ -725,7 +761,7 @@ class _AIPageState extends State<AIPage> {
   Widget build(BuildContext context) => Column(
     children: [
       Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -751,7 +787,7 @@ class _AIPageState extends State<AIPage> {
                           style: TextStyle(fontWeight: FontWeight.bold),
                         ),
                         Text(
-                          'Demo mode • API not connected',
+                          'Gemini AI • Firebase AI Logic',
                           style: TextStyle(color: Colors.black54),
                         ),
                       ],
@@ -773,8 +809,7 @@ class _AIPageState extends State<AIPage> {
             final user = item['role'] == 'You';
 
             return Align(
-              alignment:
-                  user ? Alignment.centerRight : Alignment.centerLeft,
+              alignment: user ? Alignment.centerRight : Alignment.centerLeft,
               child: Container(
                 constraints: const BoxConstraints(maxWidth: 310),
                 margin: const EdgeInsets.only(bottom: 10),
@@ -802,6 +837,30 @@ class _AIPageState extends State<AIPage> {
           },
         ),
       ),
+      if (loading)
+        const Padding(
+          padding: EdgeInsets.all(8),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              SizedBox(
+                height: 18,
+                width: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              SizedBox(width: 10),
+              Text('Across AI is thinking...'),
+            ],
+          ),
+        ),
+      if (aiError != null)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Text(
+            aiError!,
+            style: const TextStyle(color: Colors.red, fontSize: 11),
+          ),
+        ),
       SafeArea(
         top: false,
         child: Padding(
@@ -813,6 +872,7 @@ class _AIPageState extends State<AIPage> {
                   controller: input,
                   minLines: 1,
                   maxLines: 4,
+                  enabled: !loading,
                   decoration: const InputDecoration(
                     hintText: 'Ask Across AI...',
                     border: OutlineInputBorder(),
@@ -821,7 +881,7 @@ class _AIPageState extends State<AIPage> {
                 ),
               ),
               IconButton(
-                onPressed: send,
+                onPressed: loading ? null : send,
                 icon: const Icon(Icons.send, color: blue, size: 28),
               ),
             ],
@@ -917,7 +977,7 @@ HealthInfo healthInfo(String name) {
           'वा तीव्र बिग्रँदो अवस्था हुन सक्छ।',
       'Emergency assessment, vital signs र चिकित्सकले छानेका ECG, imaging वा blood tests।',
       'लक्षण देखिए तुरुन्त emergency सेवा लिनुहोस्। घरमै उपचार गरेर समय नखेर फाल्नुहोस्।',
-      'उपचार कारणअनुसार अस्पतालमा हुन्छ; औषधि चिकित्सकले मात्र छान्छन्.',
+      'उपचार कारणअनुसार अस्पतालमा हुन्छ; औषधि चिकित्सकले मात्र छान्छन्।',
     );
   }
 
@@ -1411,6 +1471,7 @@ class _AccountantPageState extends State<AccountantPage> {
           .toList();
 
       if (!mounted) return;
+
       setState(() {
         entries
           ..clear()
@@ -1469,6 +1530,7 @@ class _AccountantPageState extends State<AccountantPage> {
     kind = 'Income';
     method = 'Cash';
     category = 'Service Income';
+    savingEntry = false;
 
     showDialog(
       context: context,
@@ -1578,11 +1640,21 @@ class _AccountantPageState extends State<AccountantPage> {
                       setDialog(() => savingEntry = true);
 
                       try {
-                        await saveEntry(entry);
+                        final doc = await entryCollection.add(entry.toMap());
                         if (!mounted) return;
 
                         setState(() {
-                          entries.insert(0, entry);
+                          entries.insert(
+                            0,
+                            JournalEntry(
+                              id: doc.id,
+                              date: entry.date,
+                              description: entry.description,
+                              debit: entry.debit,
+                              credit: entry.credit,
+                              amount: entry.amount,
+                            ),
+                          );
                         });
 
                         if (ctx.mounted) Navigator.pop(ctx);
@@ -1724,38 +1796,39 @@ class _AccountantPageState extends State<AccountantPage> {
   );
 
   Widget balanceSheet() {
-    final assets = [
+    final assetAccounts = [
       'Cash',
       'Bank',
       'Accounts Receivable',
       'Equipment',
       'Inventory',
-    ].fold(0.0, (s, a) => s + balance(a));
+    ];
 
-    final liabilities = [
+    final liabilityAccounts = [
       'Accounts Payable',
       'Loan Payable',
-    ].fold(0.0, (s, a) => s - balance(a));
+    ];
+
+    final assets = assetAccounts.fold(
+      0.0,
+      (s, a) => s + balance(a),
+    );
+
+    final liabilities = liabilityAccounts.fold(
+      0.0,
+      (s, a) => s - balance(a),
+    );
 
     final capital = credit('Capital') - debit('Capital');
 
     return Column(
       children: [
         sectionTitle('Assets'),
-        ...[
-          'Cash',
-          'Bank',
-          'Accounts Receivable',
-          'Equipment',
-          'Inventory',
-        ].map((a) => reportLine(a, balance(a))),
+        ...assetAccounts.map((a) => reportLine(a, balance(a))),
         reportLine('Total assets', assets),
         const Divider(),
         sectionTitle('Liabilities'),
-        ...[
-          'Accounts Payable',
-          'Loan Payable',
-        ].map((a) => reportLine(a, -balance(a))),
+        ...liabilityAccounts.map((a) => reportLine(a, -balance(a))),
         reportLine('Total liabilities', liabilities),
         const Divider(),
         sectionTitle('Owner Equity'),
