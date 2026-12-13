@@ -1,11 +1,19 @@
-import 'package:flutter/material.dart';
 
-void main() => runApp(const AcrossAccessApp());
+import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
 const blue = Color(0xFF1877F2);
 const darkBlue = Color(0xFF123B70);
 const lightBlue = Color(0xFFEAF3FF);
 const pageBg = Color(0xFFF6F9FF);
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp();
+  runApp(const AcrossAccessApp());
+}
 
 class AcrossAccessApp extends StatelessWidget {
   const AcrossAccessApp({super.key});
@@ -22,7 +30,6 @@ class AcrossAccessApp extends StatelessWidget {
         appBarTheme: const AppBarTheme(
           backgroundColor: blue,
           foregroundColor: Colors.white,
-          centerTitle: false,
         ),
         inputDecorationTheme: InputDecorationTheme(
           filled: true,
@@ -32,86 +39,272 @@ class AcrossAccessApp extends StatelessWidget {
           ),
         ),
       ),
-      home: const HomePage(),
+      home: const AuthGate(),
     );
   }
 }
 
-class HomePage extends StatefulWidget {
-  const HomePage({super.key});
+// =====================================================
+// FIREBASE AUTH GATE
+// =====================================================
+
+class AuthGate extends StatelessWidget {
+  const AuthGate({super.key});
 
   @override
-  State<HomePage> createState() => _HomePageState();
+  Widget build(BuildContext context) {
+    return StreamBuilder<User?>(
+      stream: FirebaseAuth.instance.authStateChanges(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
+
+        if (snapshot.hasError) {
+          return Scaffold(
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Text('Authentication error: ${snapshot.error}'),
+              ),
+            ),
+          );
+        }
+
+        if (snapshot.data != null) {
+          return const HomePage();
+        }
+
+        return const LoginPage();
+      },
+    );
+  }
 }
 
-class _HomePageState extends State<HomePage> {
-  int selected = 0;
+class LoginPage extends StatefulWidget {
+  const LoginPage({super.key});
 
-  final pages = const [
-    PaymentPage(),
-    AIPage(),
-    HealthPage(),
-    AccountantPage(),
-  ];
+  @override
+  State<LoginPage> createState() => _LoginPageState();
+}
 
-  final labels = const [
-    'Payment',
-    'Across AI',
-    'Health',
-    'Accountant',
-  ];
+class _LoginPageState extends State<LoginPage> {
+  final email = TextEditingController();
+  final password = TextEditingController();
+  bool registerMode = false;
+  bool loading = false;
+  bool hidePassword = true;
 
-  final icons = const [
-    Icons.account_balance_wallet,
-    Icons.smart_toy,
-    Icons.health_and_safety,
-    Icons.calculate,
-  ];
+  Future<void> submit() async {
+    final e = email.text.trim();
+    final p = password.text.trim();
+
+    if (e.isEmpty || p.isEmpty) {
+      toast(context, 'Email and password are required');
+      return;
+    }
+
+    if (p.length < 6) {
+      toast(context, 'Password must be at least 6 characters');
+      return;
+    }
+
+    setState(() => loading = true);
+
+    try {
+      if (registerMode) {
+        final credential = await FirebaseAuth.instance
+            .createUserWithEmailAndPassword(
+          email: e,
+          password: p,
+        );
+
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(credential.user!.uid)
+            .set({
+          'email': e,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      } else {
+        await FirebaseAuth.instance.signInWithEmailAndPassword(
+          email: e,
+          password: p,
+        );
+      }
+    } on FirebaseAuthException catch (error) {
+      if (!mounted) return;
+      toast(context, authError(error));
+    } catch (error) {
+      if (!mounted) return;
+      toast(context, 'Error: $error');
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  String authError(FirebaseAuthException e) {
+    switch (e.code) {
+      case 'email-already-in-use':
+        return 'This email is already registered.';
+      case 'invalid-email':
+        return 'Please enter a valid email.';
+      case 'weak-password':
+        return 'Please use a stronger password.';
+      case 'user-not-found':
+      case 'wrong-password':
+      case 'invalid-credential':
+        return 'Incorrect email or password.';
+      case 'network-request-failed':
+        return 'Please check your internet connection.';
+      default:
+        return e.message ?? 'Authentication failed.';
+    }
+  }
+
+  Future<void> resetPassword() async {
+    final e = email.text.trim();
+    if (e.isEmpty) {
+      toast(context, 'Enter your email first');
+      return;
+    }
+
+    try {
+      await FirebaseAuth.instance.sendPasswordResetEmail(email: e);
+      if (mounted) toast(context, 'Password reset email sent');
+    } on FirebaseAuthException catch (error) {
+      if (mounted) toast(context, authError(error));
+    }
+  }
+
+  @override
+  void dispose() {
+    email.dispose();
+    password.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          'ACROSS ACCESS',
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            letterSpacing: 1,
-          ),
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.info_outline),
-            onPressed: () => showAboutDialog(
-              context: context,
-              applicationName: 'Across Access',
-              applicationVersion: '1.1 Demo',
-              applicationLegalese:
-                  'One platform, many possibilities.\nCreated by Ramu Ban',
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(22),
+            child: Column(
+              children: [
+                const CircleAvatar(
+                  radius: 42,
+                  backgroundColor: lightBlue,
+                  child: Icon(Icons.public, color: blue, size: 48),
+                ),
+                const SizedBox(height: 15),
+                const Text(
+                  'ACROSS ACCESS',
+                  style: TextStyle(
+                    color: darkBlue,
+                    fontSize: 26,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 1,
+                  ),
+                ),
+                const Text('One platform, many possibilities'),
+                const SizedBox(height: 25),
+                whiteCard(
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        registerMode ? 'Create Account' : 'Welcome Back',
+                        style: const TextStyle(
+                          fontSize: 22,
+                          color: darkBlue,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      TextField(
+                        controller: email,
+                        keyboardType: TextInputType.emailAddress,
+                        decoration: const InputDecoration(
+                          labelText: 'Email address',
+                          prefixIcon: Icon(Icons.email_outlined),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: password,
+                        obscureText: hidePassword,
+                        decoration: InputDecoration(
+                          labelText: 'Password',
+                          prefixIcon: const Icon(Icons.lock_outline),
+                          suffixIcon: IconButton(
+                            onPressed: () => setState(
+                              () => hidePassword = !hidePassword,
+                            ),
+                            icon: Icon(
+                              hidePassword
+                                  ? Icons.visibility
+                                  : Icons.visibility_off,
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (!registerMode)
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton(
+                            onPressed: resetPassword,
+                            child: const Text('Forgot password?'),
+                          ),
+                        ),
+                      const SizedBox(height: 10),
+                      FilledButton(
+                        onPressed: loading ? null : submit,
+                        child: loading
+                            ? const SizedBox(
+                                height: 20,
+                                width: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : Text(registerMode ? 'Register' : 'Login'),
+                      ),
+                      TextButton(
+                        onPressed: loading
+                            ? null
+                            : () => setState(
+                                  () => registerMode = !registerMode,
+                                ),
+                        child: Text(
+                          registerMode
+                              ? 'Already have an account? Login'
+                              : 'New user? Create an account',
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Text(
+                  'Secure account access powered by Firebase.',
+                  style: TextStyle(color: Colors.black54),
+                ),
+              ],
             ),
-          ),
-        ],
-      ),
-      body: IndexedStack(
-        index: selected,
-        children: pages,
-      ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: selected,
-        onDestinationSelected: (i) {
-          setState(() => selected = i);
-        },
-        destinations: List.generate(
-          4,
-          (i) => NavigationDestination(
-            icon: Icon(icons[i]),
-            label: labels[i],
           ),
         ),
       ),
     );
   }
 }
+
+// =====================================================
+// COMMON UI HELPERS
+// =====================================================
 
 Widget sectionTitle(String title, {String? subtitle}) => Padding(
   padding: const EdgeInsets.only(top: 12, bottom: 10),
@@ -128,10 +321,7 @@ Widget sectionTitle(String title, {String? subtitle}) => Padding(
       ),
       if (subtitle != null) ...[
         const SizedBox(height: 4),
-        Text(
-          subtitle,
-          style: const TextStyle(color: Colors.black54),
-        ),
+        Text(subtitle, style: const TextStyle(color: Colors.black54)),
       ],
     ],
   ),
@@ -163,10 +353,7 @@ Widget menuTile(
       backgroundColor: lightBlue,
       child: Icon(icon, color: blue),
     ),
-    title: Text(
-      title,
-      style: const TextStyle(fontWeight: FontWeight.w600),
-    ),
+    title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
     subtitle: Text(subtitle),
     trailing: const Icon(Icons.chevron_right),
     onTap: onTap,
@@ -186,16 +373,89 @@ Widget reportLine(String label, double value) => Padding(
   child: Row(
     children: [
       Expanded(child: Text(label)),
-      Text(
-        money(value),
-        style: const TextStyle(fontWeight: FontWeight.bold),
-      ),
+      Text(money(value), style: const TextStyle(fontWeight: FontWeight.bold)),
     ],
   ),
 );
 
 // =====================================================
-// PAYMENT SYSTEM
+// HOME PAGE
+// =====================================================
+
+class HomePage extends StatefulWidget {
+  const HomePage({super.key});
+
+  @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage> {
+  int selected = 0;
+
+  final pages = const [
+    PaymentPage(),
+    AIPage(),
+    HealthPage(),
+    AccountantPage(),
+  ];
+
+  final labels = const ['Payment', 'Across AI', 'Health', 'Accountant'];
+
+  final icons = const [
+    Icons.account_balance_wallet,
+    Icons.smart_toy,
+    Icons.health_and_safety,
+    Icons.calculate,
+  ];
+
+  Future<void> logout() async {
+    await FirebaseAuth.instance.signOut();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text(
+          'ACROSS ACCESS',
+          style: TextStyle(fontWeight: FontWeight.bold, letterSpacing: 1),
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Logout',
+            icon: const Icon(Icons.logout),
+            onPressed: logout,
+          ),
+          IconButton(
+            icon: const Icon(Icons.info_outline),
+            onPressed: () => showAboutDialog(
+              context: context,
+              applicationName: 'Across Access',
+              applicationVersion: '1.1 Demo',
+              applicationLegalese:
+                  'One platform, many possibilities.\nCreated by Ramu Ban',
+            ),
+          ),
+        ],
+      ),
+      body: IndexedStack(index: selected, children: pages),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: selected,
+        onDestinationSelected: (i) => setState(() => selected = i),
+        destinations: List.generate(
+          4,
+          (i) => NavigationDestination(
+            icon: Icon(icons[i]),
+            label: labels[i],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// =====================================================
+// PAYMENT SYSTEM - DEMO ONLY
 // =====================================================
 
 class PaymentPage extends StatefulWidget {
@@ -208,10 +468,7 @@ class PaymentPage extends StatefulWidget {
 class _PaymentPageState extends State<PaymentPage> {
   double balance = 10000;
 
-  final transactions = <String>[
-    'Demo wallet opened',
-  ];
-
+  final transactions = <String>['Demo wallet opened'];
   final nameCtrl = TextEditingController();
   final amountCtrl = TextEditingController();
   final accountCtrl = TextEditingController();
@@ -231,17 +488,13 @@ class _PaymentPageState extends State<PaymentPage> {
             children: [
               TextField(
                 controller: nameCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Name / Purpose',
-                ),
+                decoration: const InputDecoration(labelText: 'Name / Purpose'),
               ),
               const SizedBox(height: 8),
               TextField(
                 controller: amountCtrl,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Amount (₹)',
-                ),
+                decoration: const InputDecoration(labelText: 'Amount (₹)'),
               ),
               if (type != 'Receive') ...[
                 const SizedBox(height: 8),
@@ -262,30 +515,28 @@ class _PaymentPageState extends State<PaymentPage> {
           ),
           FilledButton(
             onPressed: () {
-              final amount = double.tryParse(
-                amountCtrl.text.trim(),
-              );
+              final value = double.tryParse(amountCtrl.text.trim());
 
-              if (amount == null || amount <= 0) {
+              if (value == null || value <= 0) {
                 toast(context, 'Please enter a valid amount');
                 return;
               }
 
-              if (type != 'Receive' && amount > balance) {
+              if (type != 'Receive' && value > balance) {
                 toast(context, 'Insufficient demo wallet balance');
                 return;
               }
 
               setState(() {
                 if (type == 'Receive') {
-                  balance += amount;
+                  balance += value;
                 } else {
-                  balance -= amount;
+                  balance -= value;
                 }
 
                 transactions.insert(
                   0,
-                  '$type • ${money(amount)} • '
+                  '$type • ${money(value)} • '
                   '${nameCtrl.text.trim().isEmpty ? 'No description' : nameCtrl.text.trim()}',
                 );
               });
@@ -319,9 +570,7 @@ class _PaymentPageState extends State<PaymentPage> {
       Container(
         padding: const EdgeInsets.all(22),
         decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [blue, darkBlue],
-          ),
+          gradient: const LinearGradient(colors: [blue, darkBlue]),
           borderRadius: BorderRadius.circular(20),
         ),
         child: Column(
@@ -340,7 +589,6 @@ class _PaymentPageState extends State<PaymentPage> {
                 fontWeight: FontWeight.bold,
               ),
             ),
-            const SizedBox(height: 8),
             const Text(
               'Across Access Wallet • Demo account',
               style: TextStyle(color: Colors.white),
@@ -391,17 +639,11 @@ class _PaymentPageState extends State<PaymentPage> {
           ],
         ),
       ),
-      sectionTitle(
-        'Transaction History',
-        subtitle: '${transactions.length} demo record(s)',
-      ),
+      sectionTitle('Transaction History'),
       ...transactions.map(
         (t) => Card(
           child: ListTile(
-            leading: const Icon(
-              Icons.receipt_long,
-              color: blue,
-            ),
+            leading: const Icon(Icons.receipt_long, color: blue),
             title: Text(t),
             subtitle: const Text('Local demo record'),
           ),
@@ -410,11 +652,10 @@ class _PaymentPageState extends State<PaymentPage> {
       whiteCard(
         const Text(
           'Important: This wallet does not move real money. '
-          'Send, Receive and Withdraw only change the demo balance '
-          'on this screen. Real payments require a regulated payment '
-          'provider, secure server, user verification, fraud controls '
-          'and proper legal compliance. Never enter real banking '
-          'passwords or OTPs in this demo.',
+          'Send, Receive and Withdraw only change the demo balance. '
+          'Real payments require a regulated provider, secure server, '
+          'verification, fraud controls and legal compliance. Never enter '
+          'real banking passwords or OTPs in this demo.',
         ),
       ),
     ],
@@ -422,7 +663,7 @@ class _PaymentPageState extends State<PaymentPage> {
 }
 
 // =====================================================
-// ACROSS AI
+// ACROSS AI - DEMO CHAT
 // =====================================================
 
 class AIPage extends StatefulWidget {
@@ -447,21 +688,16 @@ class _AIPageState extends State<AIPage> {
 
   void send() {
     final q = input.text.trim();
-
     if (q.isEmpty) return;
 
     setState(() {
-      messages.add({
-        'role': 'You',
-        'text': q,
-      });
-
+      messages.add({'role': 'You', 'text': q});
       messages.add({
         'role': 'Across AI Demo',
         'text':
             'तपाईंको प्रश्न प्राप्त भयो: "$q"\n\n'
             'यो अहिले Demo Chat हो। वास्तविक AI उत्तर, नेपाली/हिन्दी/अंग्रेजी '
-            'भाषा र chat history सक्रिय गर्न Phase 2 मा सुरक्षित AI backend जोडिनेछ।',
+            'भाषा र chat history सक्रिय गर्न सुरक्षित AI backend जोडिनेछ।',
       });
     });
 
@@ -503,11 +739,7 @@ class _AIPageState extends State<AIPage> {
                   CircleAvatar(
                     radius: 25,
                     backgroundColor: lightBlue,
-                    child: Icon(
-                      Icons.smart_toy,
-                      color: blue,
-                      size: 28,
-                    ),
+                    child: Icon(Icons.smart_toy, color: blue, size: 28),
                   ),
                   SizedBox(width: 12),
                   Expanded(
@@ -541,13 +773,10 @@ class _AIPageState extends State<AIPage> {
             final user = item['role'] == 'You';
 
             return Align(
-              alignment: user
-                  ? Alignment.centerRight
-                  : Alignment.centerLeft,
+              alignment:
+                  user ? Alignment.centerRight : Alignment.centerLeft,
               child: Container(
-                constraints: const BoxConstraints(
-                  maxWidth: 310,
-                ),
+                constraints: const BoxConstraints(maxWidth: 310),
                 margin: const EdgeInsets.only(bottom: 10),
                 padding: const EdgeInsets.all(13),
                 decoration: BoxDecoration(
@@ -593,11 +822,7 @@ class _AIPageState extends State<AIPage> {
               ),
               IconButton(
                 onPressed: send,
-                icon: const Icon(
-                  Icons.send,
-                  color: blue,
-                  size: 28,
-                ),
+                icon: const Icon(Icons.send, color: blue, size: 28),
               ),
             ],
           ),
@@ -630,105 +855,30 @@ class HealthInfo {
 }
 
 const diseaseNames = <String>[
-  'Common Cold',
-  'Influenza (Flu)',
-  'COVID-19',
-  'Pneumonia',
-  'Tuberculosis',
-  'Asthma',
-  'Bronchitis',
-  'COPD',
-  'Sinusitis',
-  'Allergic Rhinitis',
-  'Hypertension',
-  'Low Blood Pressure',
-  'Heart Disease',
-  'Heart Attack',
-  'Stroke',
-  'Diabetes Type 1',
-  'Diabetes Type 2',
-  'Hypoglycemia',
-  'Obesity',
-  'High Cholesterol',
-  'Anemia',
-  'Iron Deficiency',
-  'Thalassemia',
-  'Dengue',
-  'Malaria',
-  'Typhoid',
-  'Cholera',
-  'Diarrhea',
-  'Constipation',
-  'Food Poisoning',
-  'Gastritis',
-  'Acid Reflux',
-  'Peptic Ulcer',
-  'Appendicitis',
-  'Hepatitis A',
-  'Hepatitis B',
-  'Hepatitis C',
-  'Jaundice',
-  'Fatty Liver',
-  'Kidney Stones',
-  'Chronic Kidney Disease',
-  'Urinary Tract Infection',
-  'Urinary Incontinence',
-  'Migraine',
-  'Tension Headache',
-  'Epilepsy',
-  'Meningitis',
-  'Parkinson Disease',
-  'Alzheimer Disease',
-  'Depression',
-  'Anxiety Disorder',
-  'Insomnia',
-  'Bipolar Disorder',
-  'Schizophrenia',
-  'Arthritis',
-  'Osteoarthritis',
-  'Rheumatoid Arthritis',
-  'Osteoporosis',
-  'Back Pain',
-  'Sciatica',
-  'Gout',
-  'Skin Allergy',
-  'Eczema',
-  'Psoriasis',
-  'Acne',
-  'Ringworm',
-  'Scabies',
-  'Chickenpox',
-  'Measles',
-  'Mumps',
-  'Rubella',
-  'Conjunctivitis',
-  'Cataract',
-  'Glaucoma',
-  'Dental Caries',
-  'Gum Disease',
-  'Ear Infection',
-  'Tonsillitis',
-  'Thyroid Disease',
-  'Hypothyroidism',
-  'Hyperthyroidism',
-  'PCOS',
-  'Endometriosis',
-  'Menstrual Disorders',
-  'Urinary Stones',
-  'Prostate Enlargement',
-  'Pregnancy Complications',
-  'Piles',
-  'Anal Fissure',
-  'Hernia',
-  'Varicose Veins',
-  'Cancer',
-  'Breast Cancer',
-  'Lung Cancer',
-  'Colorectal Cancer',
-  'Leukemia',
-  'Sepsis',
-  'Snake Bite',
-  'Heat Stroke',
+  'Common Cold', 'Influenza (Flu)', 'COVID-19', 'Pneumonia',
+  'Tuberculosis', 'Asthma', 'Bronchitis', 'COPD', 'Sinusitis',
+  'Allergic Rhinitis', 'Hypertension', 'Low Blood Pressure',
+  'Heart Disease', 'Heart Attack', 'Stroke', 'Diabetes Type 1',
+  'Diabetes Type 2', 'Hypoglycemia', 'Obesity', 'High Cholesterol',
+  'Anemia', 'Iron Deficiency', 'Thalassemia', 'Dengue', 'Malaria',
+  'Typhoid', 'Cholera', 'Diarrhea', 'Constipation', 'Food Poisoning',
+  'Gastritis', 'Acid Reflux', 'Peptic Ulcer', 'Appendicitis',
+  'Hepatitis A', 'Hepatitis B', 'Hepatitis C', 'Jaundice',
+  'Fatty Liver', 'Kidney Stones', 'Chronic Kidney Disease',
+  'Urinary Tract Infection', 'Urinary Incontinence', 'Migraine',
+  'Tension Headache', 'Epilepsy', 'Meningitis', 'Parkinson Disease',
+  'Alzheimer Disease', 'Depression', 'Anxiety Disorder', 'Insomnia',
+  'Bipolar Disorder', 'Schizophrenia', 'Arthritis', 'Osteoarthritis',
+  'Rheumatoid Arthritis', 'Osteoporosis', 'Back Pain', 'Sciatica',
+  'Gout', 'Skin Allergy', 'Eczema', 'Psoriasis', 'Acne', 'Ringworm',
+  'Scabies', 'Chickenpox', 'Measles', 'Mumps', 'Rubella',
+  'Conjunctivitis', 'Cataract', 'Glaucoma', 'Dental Caries',
+  'Gum Disease', 'Ear Infection', 'Tonsillitis', 'Thyroid Disease',
+  'Hypothyroidism', 'Hyperthyroidism', 'PCOS', 'Endometriosis',
+  'Menstrual Disorders', 'Urinary Stones', 'Prostate Enlargement',
+  'Pregnancy Complications', 'Piles', 'Anal Fissure', 'Hernia',
+  'Varicose Veins', 'Cancer', 'Breast Cancer', 'Lung Cancer',
+  'Colorectal Cancer', 'Leukemia', 'Sepsis', 'Snake Bite', 'Heat Stroke',
 ];
 
 HealthInfo healthInfo(String name) {
@@ -738,9 +888,9 @@ HealthInfo healthInfo(String name) {
     return const HealthInfo(
       'Snake Bite',
       'सर्पदंश जीवन जोखिमपूर्ण आपतकालीन अवस्था हुन सक्छ।',
-      'दंशको चिनो, दुखाइ वा सुन्निनु हुन सक्छ; कहिलेकाहीँ सुरुमा लक्षण कम देखिन सक्छ।',
-      'अस्पतालमा शारीरिक परीक्षण, रगत जम्ने परीक्षण तथा आवश्यक निगरानी।',
-      'तुरुन्त अस्पताल/आपतकालीन सेवा जानुहोस्। बिरामीलाई शान्त र स्थिर राख्नुहोस्। '
+      'दंशको चिनो, दुखाइ वा सुन्निनु हुन सक्छ; सुरुमा लक्षण कम पनि हुन सक्छ।',
+      'अस्पतालमा शारीरिक परीक्षण, रगत जम्ने परीक्षण तथा निगरानी।',
+      'तुरुन्त अस्पताल जानुहोस्। बिरामीलाई शान्त र स्थिर राख्नुहोस्। '
           'घाउ काट्ने, विष चुस्ने, बरफ वा कसिलो tourniquet नलगाउनुहोस्।',
       'Antivenom आवश्यक पर्न सक्छ र अस्पतालमा चिकित्सकले मात्र दिन्छन्।',
     );
@@ -752,24 +902,22 @@ HealthInfo healthInfo(String name) {
       'शरीरको तापक्रम अत्यधिक बढेर हुने गम्भीर आपतकाल।',
       'अत्यधिक तातो शरीर, अलमल, बेहोसी, दौरा वा कमजोरी।',
       'तापक्रम, चेतनास्तर र अंगको कार्यसम्बन्धी अस्पताल परीक्षण।',
-      'तुरुन्त emergency सेवा बोलाउनुहोस्; छायाँ/चिसो ठाउँमा लैजानुहोस् र '
-          'चिस्याउन सुरु गर्नुहोस्। बेहोस व्यक्तिलाई मुखबाट केही नदिनुहोस्।',
-      'औषधि होइन, तत्काल शरीर चिस्याउने उपचार र अस्पतालको निगरानी मुख्य हुन्छ।',
+      'तुरुन्त emergency सेवा बोलाउनुहोस्; छायाँ/चिसो ठाउँमा लैजानुहोस् '
+          'र चिस्याउन सुरु गर्नुहोस्। बेहोस व्यक्तिलाई मुखबाट केही नदिनुहोस्।',
+      'तत्काल शरीर चिस्याउने उपचार र अस्पतालको निगरानी मुख्य हुन्छ।',
     );
   }
 
   if (n.contains('heart attack') ||
-      n == 'stroke' ||
-      n == 'sepsis' ||
-      n == 'meningitis') {
+      n == 'stroke' || n == 'sepsis' || n == 'meningitis') {
     return HealthInfo(
       name,
       '$name गम्भीर हुन सक्ने अवस्था हो र छिटो चिकित्सकीय मूल्याङ्कन आवश्यक हुन्छ।',
-      'अचानक वा तीव्र छाती दुखाइ, सास फेर्न गाह्रो, बेहोसी, एकातिर कमजोरी, '
-          'उच्च ज्वरो वा तीव्र बिग्रँदो अवस्था हुन सक्छ।',
+      'छाती दुखाइ, सास फेर्न गाह्रो, बेहोसी, एकातिर कमजोरी, उच्च ज्वरो '
+          'वा तीव्र बिग्रँदो अवस्था हुन सक्छ।',
       'Emergency assessment, vital signs र चिकित्सकले छानेका ECG, imaging वा blood tests।',
       'लक्षण देखिए तुरुन्त emergency सेवा लिनुहोस्। घरमै उपचार गरेर समय नखेर फाल्नुहोस्।',
-      'उपचार कारणअनुसार अस्पतालमा हुन्छ; औषधि चिकित्सकले मात्र छान्छन्।',
+      'उपचार कारणअनुसार अस्पतालमा हुन्छ; औषधि चिकित्सकले मात्र छान्छन्.',
     );
   }
 
@@ -782,21 +930,19 @@ HealthInfo healthInfo(String name) {
       'Blood glucose र HbA1c; आवश्यकताअनुसार थप परीक्षण।',
       'नियमित स्वास्थ्य जाँच, व्यक्तिगत भोजन/गतिविधि योजना र चिकित्सकको follow-up। '
           'बेहोसी वा दौरा भए emergency सेवा लिनुहोस्।',
-      'Insulin वा अन्य glucose-control औषधि केही अवस्थामा प्रयोग हुन्छन्; '
-          'औषधि र मात्रा चिकित्सकले निर्धारण गर्नुपर्छ।',
+      'Insulin वा अन्य औषधि केही अवस्थामा प्रयोग हुन्छन्; मात्रा चिकित्सकले निर्धारण गर्नुपर्छ।',
     );
   }
 
   if (n.contains('hypertension') ||
-      n.contains('pressure') ||
-      n.contains('cholesterol')) {
+      n.contains('pressure') || n.contains('cholesterol')) {
     return HealthInfo(
       name,
       '$name रक्तनली तथा मुटुको जोखिमसँग सम्बन्धित हुन सक्छ।',
       'कहिलेकाहीँ कुनै लक्षण हुँदैन; टाउको दुखाइ वा चक्कर अन्य कारणले पनि हुन सक्छ।',
       'सही तरिकाले दोहोर्‍याइएको blood pressure वा lipid profile जस्ता परीक्षण।',
       'नियमित जाँच, नुन/आहार व्यवस्थापन, शारीरिक गतिविधि र चिकित्सकको सल्लाह।',
-      'आवश्यक भए चिकित्सकले antihypertensive वा lipid-lowering औषधि छान्छन्।',
+      'आवश्यक भए चिकित्सकले औषधि छान्छन्।',
     );
   }
 
@@ -804,114 +950,86 @@ HealthInfo healthInfo(String name) {
     return HealthInfo(
       name,
       '$name शरीरका कोषहरूको असामान्य वृद्धि सम्बन्धी रोगहरूको समूह हो।',
-      'गाँठो, अस्पष्ट तौल घट्नु, असामान्य रक्तस्राव वा लामो समयको लक्षण हुन सक्छ; '
-          'लक्षणले मात्र क्यान्सर पुष्टि हुँदैन।',
+      'गाँठो, अस्पष्ट तौल घट्नु, असामान्य रक्तस्राव वा लामो समयको लक्षण हुन सक्छ।',
       'Clinical assessment, imaging, laboratory tests र आवश्यक भए biopsy।',
       'विशेषज्ञबाट छिटो मूल्याङ्कन र निदानअनुसार उपचार योजना।',
-      'उपचारमा surgery, chemotherapy, radiotherapy वा targeted treatment पर्न सक्छ; '
-          'कुन उपचार चाहिन्छ विशेषज्ञले निर्धारण गर्छन्।',
+      'Surgery, chemotherapy, radiotherapy वा targeted treatment पर्न सक्छ।',
     );
   }
 
-  if (n.contains('asthma') ||
-      n.contains('copd') ||
-      n.contains('pneumonia') ||
-      n.contains('bronch') ||
-      n.contains('tuberculosis') ||
-      n.contains('cold') ||
-      n.contains('flu') ||
-      n.contains('covid') ||
-      n.contains('sinus') ||
-      n.contains('rhinitis')) {
+  if (n.contains('asthma') || n.contains('copd') ||
+      n.contains('pneumonia') || n.contains('bronch') ||
+      n.contains('tuberculosis') || n.contains('cold') ||
+      n.contains('flu') || n.contains('covid') ||
+      n.contains('sinus') || n.contains('rhinitis')) {
     return HealthInfo(
       name,
       '$name श्वासप्रश्वास प्रणालीसँग सम्बन्धित अवस्था हो।',
-      'खोकी, ज्वरो, नाक बन्द, घरघराहट वा सास फेर्न गाह्रो हुन सक्छ; '
-          'सबै लक्षण सबैमा हुँदैनन्।',
+      'खोकी, ज्वरो, नाक बन्द, घरघराहट वा सास फेर्न गाह्रो हुन सक्छ।',
       'Clinical examination, oxygen level र आवश्यकताअनुसार chest imaging वा infection tests।',
       'आराम, तरल पदार्थ र संक्रमण नियन्त्रणसम्बन्धी सल्लाह; सास गाह्रो भए तुरुन्त जाँच।',
-      'कारणअनुसार inhaler, antimicrobial वा अन्य उपचार आवश्यक हुन सक्छ; '
-          'औषधि चिकित्सकले मात्र निर्धारण गर्छन्।',
+      'कारणअनुसार inhaler, antimicrobial वा अन्य उपचार आवश्यक हुन सक्छ।',
     );
   }
 
-  if (n.contains('kidney') ||
-      n.contains('urinary') ||
-      n.contains('stone')) {
+  if (n.contains('kidney') || n.contains('urinary') || n.contains('stone')) {
     return HealthInfo(
       name,
       'मिर्गौला वा पिसाब प्रणालीसँग सम्बन्धित अवस्था।',
-      'पिसाब पोल्ने, ढाड/कम्मर दुख्ने, रगत देखिने, सुन्निने वा पिसाबको मात्रा बदलिन सक्छ।',
+      'पिसाब पोल्ने, ढाड/कम्मर दुख्ने, रगत देखिने वा पिसाबको मात्रा बदलिन सक्छ।',
       'Urine test, kidney function blood tests र आवश्यकताअनुसार ultrasound/imaging।',
       'कारण पत्ता लगाउन स्वास्थ्यकर्मीबाट जाँच गराउनुहोस्; ज्वरोसहित कम्मर दुखेमा छिटो जाँच।',
-      'Antibiotic वा pain-control लगायत उपचार कारण र परीक्षणअनुसार चिकित्सकले छान्छन्।',
+      'Antibiotic वा pain-control लगायत उपचार कारणअनुसार चिकित्सकले छान्छन्।',
     );
   }
 
-  if (n.contains('depression') ||
-      n.contains('anxiety') ||
-      n.contains('bipolar') ||
-      n.contains('schizophrenia') ||
-      n.contains('insomnia') ||
-      n.contains('alzheimer') ||
-      n.contains('parkinson') ||
-      n.contains('epilepsy') ||
-      n.contains('migraine') ||
-      n.contains('headache')) {
+  if (n.contains('depression') || n.contains('anxiety') ||
+      n.contains('bipolar') || n.contains('schizophrenia') ||
+      n.contains('insomnia') || n.contains('alzheimer') ||
+      n.contains('parkinson') || n.contains('epilepsy') ||
+      n.contains('migraine') || n.contains('headache')) {
     return HealthInfo(
       name,
       'यो स्नायु प्रणाली वा मानसिक स्वास्थ्यसँग सम्बन्धित अवस्था हुन सक्छ।',
-      'निद्रा, मनोदशा, स्मरणशक्ति, टाउको दुखाइ वा दैनिक काममा असर पर्न सक्छ। '
-          'लक्षणको प्रकार र गम्भीरता व्यक्तिअनुसार फरक हुन्छ।',
+      'निद्रा, मनोदशा, स्मरणशक्ति, टाउको दुखाइ वा दैनिक काममा असर पर्न सक्छ।',
       'विस्तृत इतिहास, शारीरिक/मानसिक मूल्याङ्कन र आवश्यकताअनुसार थप परीक्षण।',
-      'डाक्टर वा मानसिक स्वास्थ्य विशेषज्ञसँग कुरा गर्नुहोस्। आफूलाई वा अरूलाई '
-          'हानि हुने तत्काल जोखिम भए emergency सहायता लिनुहोस्।',
-      'Counselling, therapy वा औषधि आवश्यक हुन सक्छ; विशेषज्ञले व्यक्तिगत योजना बनाउँछन्।',
+      'डाक्टर वा मानसिक स्वास्थ्य विशेषज्ञसँग कुरा गर्नुहोस्। तत्काल जोखिम भए emergency सहायता लिनुहोस्।',
+      'Counselling, therapy वा औषधि आवश्यक हुन सक्छ; विशेषज्ञले योजना बनाउँछन्।',
     );
   }
 
-  if (n.contains('pregnancy') ||
-      n.contains('pcos') ||
-      n.contains('menstrual') ||
-      n.contains('endometriosis')) {
+  if (n.contains('pregnancy') || n.contains('pcos') ||
+      n.contains('menstrual') || n.contains('endometriosis')) {
     return HealthInfo(
       name,
       'प्रजनन तथा महिला स्वास्थ्यसँग सम्बन्धित अवस्था।',
-      'पेट/कम्मर दुखाइ, महिनावारी परिवर्तन, असामान्य रक्तस्राव वा गर्भावस्थासम्बन्धी समस्या हुन सक्छ।',
+      'पेट/कम्मर दुखाइ, महिनावारी परिवर्तन वा असामान्य रक्तस्राव हुन सक्छ।',
       'Medical history, pregnancy test, ultrasound वा hormone tests आवश्यक हुन सक्छ।',
-      'स्त्रीरोग विशेषज्ञ वा योग्य स्वास्थ्यकर्मीसँग जाँच गराउनुहोस्। '
-          'गर्भावस्थामा धेरै रक्तस्राव वा तीव्र दुखाइ emergency हो।',
-      'उपचार उमेर, गर्भावस्था, कारण र परीक्षणअनुसार फरक हुन्छ; आफैं औषधि नलिनुहोस्।',
+      'स्त्रीरोग विशेषज्ञसँग जाँच गराउनुहोस्। गर्भावस्थामा धेरै रक्तस्राव वा तीव्र दुखाइ emergency हो।',
+      'उपचार उमेर, गर्भावस्था, कारण र परीक्षणअनुसार फरक हुन्छ।',
     );
   }
 
-  if (n.contains('skin') ||
-      n.contains('eczema') ||
-      n.contains('psoriasis') ||
-      n.contains('acne') ||
-      n.contains('ringworm') ||
-      n.contains('scabies')) {
+  if (n.contains('skin') || n.contains('eczema') ||
+      n.contains('psoriasis') || n.contains('acne') ||
+      n.contains('ringworm') || n.contains('scabies')) {
     return HealthInfo(
       name,
       'छालासँग सम्बन्धित अवस्था; संक्रमण, एलर्जी वा दीर्घ सूजन कारण हुन सक्छ।',
       'रातोपन, चिलाउने, दाना, खप्की वा छालामा परिवर्तन देखिन सक्छ।',
       'छालाको परीक्षण; आवश्यकताअनुसार skin scraping वा अन्य परीक्षण।',
-      'छाला सफा राख्नुहोस्, साझा तौलिया/कपडा प्रयोग नगर्नुहोस् र फैलिँदै गएमा जाँच गराउनुहोस्।',
+      'छाला सफा राख्नुहोस् र फैलिँदै गएमा जाँच गराउनुहोस्।',
       'Antifungal, anti-inflammatory वा अन्य औषधि कारणअनुसार चिकित्सकले सिफारिस गर्छन्।',
     );
   }
 
   return HealthInfo(
     name,
-    '$name का कारण र गम्भीरता व्यक्तिअनुसार फरक हुन सक्छन्। '
-        'सही निदानका लागि स्वास्थ्यकर्मीको मूल्याङ्कन आवश्यक हुन्छ।',
-    'सम्भावित लक्षणमा दुखाइ, थकान, ज्वरो, सुन्निनु वा दैनिक गतिविधिमा असर पर्न सक्छ; '
-        'यी लक्षण यस रोगका लागि मात्र विशिष्ट होइनन्।',
+    '$name का कारण र गम्भीरता व्यक्तिअनुसार फरक हुन सक्छन्। सही निदानका लागि स्वास्थ्यकर्मीको मूल्याङ्कन आवश्यक हुन्छ।',
+    'दुखाइ, थकान, ज्वरो, सुन्निनु वा दैनिक गतिविधिमा असर पर्न सक्छ।',
     'इतिहास र शारीरिक परीक्षणपछि चिकित्सकले आवश्यक blood, urine, imaging वा अन्य परीक्षण छान्न सक्छन्।',
-    'लक्षण नयाँ, लगातार वा बढ्दो भए योग्य चिकित्सकसँग भेट्नुहोस्। '
-        'गम्भीर लक्षणमा emergency सेवा लिनुहोस्।',
-    'उपचार रोगको पुष्टि, उमेर, एलर्जी, गर्भावस्था र अन्य औषधिअनुसार फरक हुन्छ। '
-        'औषधि सुरु वा बन्द गर्नुअघि चिकित्सक/फार्मासिस्टसँग सल्लाह लिनुहोस्।',
+    'लक्षण नयाँ, लगातार वा बढ्दो भए योग्य चिकित्सकसँग भेट्नुहोस्। गम्भीर लक्षणमा emergency सेवा लिनुहोस्।',
+    'उपचार रोगको पुष्टि, उमेर, एलर्जी, गर्भावस्था र अन्य औषधिअनुसार फरक हुन्छ।',
   );
 }
 
@@ -927,16 +1045,26 @@ class _HealthPageState extends State<HealthPage> {
   final patient = TextEditingController();
   final phone = TextEditingController();
   final reason = TextEditingController();
-
   final requests = <String>[];
 
   List<String> get filtered => diseaseNames
-      .where(
-        (d) => d.toLowerCase().contains(
-          search.text.trim().toLowerCase(),
-        ),
-      )
+      .where((d) => d.toLowerCase().contains(search.text.trim().toLowerCase()))
       .toList();
+
+  Widget healthPart(String title, String body) => Padding(
+    padding: const EdgeInsets.only(bottom: 13),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: const TextStyle(color: darkBlue, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 4),
+        Text(body),
+      ],
+    ),
+  );
 
   void showDisease(String name) {
     final info = healthInfo(name);
@@ -952,14 +1080,14 @@ class _HealthPageState extends State<HealthPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                _healthPart('ABOUT', info.about),
-                _healthPart('POSSIBLE SYMPTOMS', info.symptoms),
-                _healthPart('TESTS / DIAGNOSIS', info.tests),
-                _healthPart('CARE / TREATMENT', info.care),
-                _healthPart('MEDICINE INFORMATION', info.medicines),
+                healthPart('ABOUT', info.about),
+                healthPart('POSSIBLE SYMPTOMS', info.symptoms),
+                healthPart('TESTS / DIAGNOSIS', info.tests),
+                healthPart('CARE / TREATMENT', info.care),
+                healthPart('MEDICINE INFORMATION', info.medicines),
                 const Text(
                   'Safety: यो सामान्य शैक्षिक जानकारी हो, निदान वा prescription होइन। '
-                  'लक्षणले मात्र रोग पुष्टि हुँदैन। व्यक्तिगत उपचारका लागि चिकित्सकसँग भेट्नुहोस्।',
+                  'व्यक्तिगत उपचारका लागि चिकित्सकसँग भेट्नुहोस्।',
                   style: TextStyle(fontWeight: FontWeight.w600),
                 ),
               ],
@@ -976,24 +1104,6 @@ class _HealthPageState extends State<HealthPage> {
     );
   }
 
-  Widget _healthPart(String title, String body) => Padding(
-    padding: const EdgeInsets.only(bottom: 13),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          title,
-          style: const TextStyle(
-            color: darkBlue,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text(body),
-      ],
-    ),
-  );
-
   void appointment() {
     patient.clear();
     phone.clear();
@@ -1009,25 +1119,19 @@ class _HealthPageState extends State<HealthPage> {
             children: [
               TextField(
                 controller: patient,
-                decoration: const InputDecoration(
-                  labelText: 'Patient name',
-                ),
+                decoration: const InputDecoration(labelText: 'Patient name'),
               ),
               const SizedBox(height: 8),
               TextField(
                 controller: phone,
                 keyboardType: TextInputType.phone,
-                decoration: const InputDecoration(
-                  labelText: 'Phone number',
-                ),
+                decoration: const InputDecoration(labelText: 'Phone number'),
               ),
               const SizedBox(height: 8),
               TextField(
                 controller: reason,
                 maxLines: 3,
-                decoration: const InputDecoration(
-                  labelText: 'Reason / symptoms',
-                ),
+                decoration: const InputDecoration(labelText: 'Reason / symptoms'),
               ),
             ],
           ),
@@ -1039,8 +1143,7 @@ class _HealthPageState extends State<HealthPage> {
           ),
           FilledButton(
             onPressed: () {
-              if (patient.text.trim().isEmpty ||
-                  phone.text.trim().isEmpty) {
+              if (patient.text.trim().isEmpty || phone.text.trim().isEmpty) {
                 toast(context, 'Name and phone are required');
                 return;
               }
@@ -1048,16 +1151,12 @@ class _HealthPageState extends State<HealthPage> {
               setState(() {
                 requests.insert(
                   0,
-                  '${patient.text.trim()} • '
-                  '${phone.text.trim()} • ${reason.text.trim()}',
+                  '${patient.text.trim()} • ${phone.text.trim()} • ${reason.text.trim()}',
                 );
               });
 
               Navigator.pop(ctx);
-              toast(
-                context,
-                'Demo request saved on this screen; no doctor booked.',
-              );
+              toast(context, 'Demo request saved; no doctor booked.');
             },
             child: const Text('Save Demo Request'),
           ),
@@ -1074,8 +1173,8 @@ class _HealthPageState extends State<HealthPage> {
         content: const Text(
           'छाती दुख्ने, सास फेर्न अत्यधिक गाह्रो, अनुहार/हात/खुट्टाको '
           'अचानक एकातिर कमजोरी, बेहोसी, दौरा, धेरै रक्तस्राव, विष सेवन, '
-          'सर्पदंश वा heat stroke भए तुरुन्त स्थानीय emergency सेवा '
-          'वा नजिकको अस्पताल जानुहोस्। यो एप emergency सेवा होइन।',
+          'सर्पदंश वा heat stroke भए तुरुन्त स्थानीय emergency सेवा वा '
+          'नजिकको अस्पताल जानुहोस्। यो एप emergency सेवा होइन।',
         ),
         actions: [
           TextButton(
@@ -1113,11 +1212,7 @@ class _HealthPageState extends State<HealthPage> {
         child: const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(
-              Icons.health_and_safety,
-              color: Colors.white,
-              size: 36,
-            ),
+            Icon(Icons.health_and_safety, color: Colors.white, size: 36),
             SizedBox(height: 8),
             Text(
               'YOUR HEALTH MATTERS',
@@ -1154,10 +1249,7 @@ class _HealthPageState extends State<HealthPage> {
         ...requests.map(
           (r) => Card(
             child: ListTile(
-              leading: const Icon(
-                Icons.event_note,
-                color: blue,
-              ),
+              leading: const Icon(Icons.event_note, color: blue),
               title: Text(r),
             ),
           ),
@@ -1165,8 +1257,7 @@ class _HealthPageState extends State<HealthPage> {
       ],
       sectionTitle(
         'Health Information',
-        subtitle:
-            '${diseaseNames.length} topics • Search and open each topic',
+        subtitle: '${diseaseNames.length} topics • Search and open each topic',
       ),
       TextField(
         controller: search,
@@ -1182,10 +1273,7 @@ class _HealthPageState extends State<HealthPage> {
           child: ListTile(
             leading: const CircleAvatar(
               backgroundColor: lightBlue,
-              child: Icon(
-                Icons.health_and_safety,
-                color: blue,
-              ),
+              child: Icon(Icons.health_and_safety, color: blue),
             ),
             title: Text(d),
             trailing: const Icon(Icons.chevron_right),
@@ -1196,9 +1284,8 @@ class _HealthPageState extends State<HealthPage> {
       whiteCard(
         const Text(
           'Medical safety notice: यस एपका विवरण सामान्य शिक्षा हुन्। '
-          'रोगको निदान, औषधि छनोट वा मात्रा निर्धारण गर्दैनन्। यहाँ देखिएका '
-          'औषधि वर्ग/उदाहरण पनि व्यक्तिगत prescription होइनन्। बच्चा, गर्भवती, '
-          'वृद्ध वा दीर्घरोगीमा विशेषज्ञको सल्लाह अनिवार्य हुन्छ।',
+          'रोगको निदान, औषधि छनोट वा मात्रा निर्धारण गर्दैनन्। '
+          'व्यक्तिगत उपचारका लागि चिकित्सकको सल्लाह लिनुहोस्।',
         ),
       ),
     ],
@@ -1206,10 +1293,11 @@ class _HealthPageState extends State<HealthPage> {
 }
 
 // =====================================================
-// ACCOUNTANT MANAGEMENT
+// ACCOUNTANT MANAGEMENT - FIRESTORE
 // =====================================================
 
 class JournalEntry {
+  final String id;
   final DateTime date;
   final String description;
   final String debit;
@@ -1217,12 +1305,38 @@ class JournalEntry {
   final double amount;
 
   const JournalEntry({
+    this.id = '',
     required this.date,
     required this.description,
     required this.debit,
     required this.credit,
     required this.amount,
   });
+
+  Map<String, dynamic> toMap() => {
+    'date': Timestamp.fromDate(date),
+    'description': description,
+    'debit': debit,
+    'credit': credit,
+    'amount': amount,
+    'createdAt': FieldValue.serverTimestamp(),
+  };
+
+  factory JournalEntry.fromDocument(
+    DocumentSnapshot<Map<String, dynamic>> doc,
+  ) {
+    final data = doc.data() ?? {};
+    final rawDate = data['date'];
+
+    return JournalEntry(
+      id: doc.id,
+      date: rawDate is Timestamp ? rawDate.toDate() : DateTime.now(),
+      description: data['description']?.toString() ?? '',
+      debit: data['debit']?.toString() ?? '',
+      credit: data['credit']?.toString() ?? '',
+      amount: (data['amount'] as num?)?.toDouble() ?? 0,
+    );
+  }
 }
 
 class AccountantPage extends StatefulWidget {
@@ -1234,9 +1348,20 @@ class AccountantPage extends StatefulWidget {
 
 class _AccountantPageState extends State<AccountantPage> {
   final entries = <JournalEntry>[];
-
   final desc = TextEditingController();
   final amount = TextEditingController();
+
+  bool loadingEntries = true;
+  bool savingEntry = false;
+  String? loadError;
+
+  CollectionReference<Map<String, dynamic>> get entryCollection {
+    final uid = FirebaseAuth.instance.currentUser!.uid;
+    return FirebaseFirestore.instance
+        .collection('users')
+        .doc(uid)
+        .collection('accountingEntries');
+  }
 
   final accounts = const [
     'Cash',
@@ -1262,6 +1387,45 @@ class _AccountantPageState extends State<AccountantPage> {
   String method = 'Cash';
   String category = 'Service Income';
 
+  @override
+  void initState() {
+    super.initState();
+    loadEntries();
+  }
+
+  Future<void> loadEntries() async {
+    if (mounted) {
+      setState(() {
+        loadingEntries = true;
+        loadError = null;
+      });
+    }
+
+    try {
+      final snapshot = await entryCollection
+          .orderBy('date', descending: true)
+          .get();
+
+      final loaded = snapshot.docs
+          .map((doc) => JournalEntry.fromDocument(doc))
+          .toList();
+
+      if (!mounted) return;
+      setState(() {
+        entries
+          ..clear()
+          ..addAll(loaded);
+        loadingEntries = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        loadingEntries = false;
+        loadError = e.toString();
+      });
+    }
+  }
+
   double debit(String account) => entries
       .where((e) => e.debit == account)
       .fold(0.0, (s, e) => s + e.amount);
@@ -1272,20 +1436,14 @@ class _AccountantPageState extends State<AccountantPage> {
 
   double balance(String account) => debit(account) - credit(account);
 
-  double get debitTotal =>
-      entries.fold(0.0, (s, e) => s + e.amount);
-
-  double get creditTotal =>
-      entries.fold(0.0, (s, e) => s + e.amount);
+  double get debitTotal => entries.fold(0.0, (s, e) => s + e.amount);
+  double get creditTotal => entries.fold(0.0, (s, e) => s + e.amount);
 
   double get income => [
     'Sales',
     'Service Income',
     'Other Income',
-  ].fold(
-    0.0,
-    (s, a) => s + credit(a) - debit(a),
-  );
+  ].fold(0.0, (s, a) => s + credit(a) - debit(a));
 
   double get expenses => [
     'Purchase',
@@ -1294,16 +1452,15 @@ class _AccountantPageState extends State<AccountantPage> {
     'Electricity Expense',
     'Transport Expense',
     'Other Expense',
-  ].fold(
-    0.0,
-    (s, a) => s + debit(a) - credit(a),
-  );
+  ].fold(0.0, (s, a) => s + debit(a) - credit(a));
 
   double get profit => income - expenses;
-
   double get cash => balance('Cash');
-
   double get bank => balance('Bank');
+
+  Future<void> saveEntry(JournalEntry entry) async {
+    await entryCollection.add(entry.toMap());
+  }
 
   void addEntry() {
     desc.clear();
@@ -1324,18 +1481,10 @@ class _AccountantPageState extends State<AccountantPage> {
               children: [
                 DropdownButtonFormField<String>(
                   value: kind,
-                  decoration: const InputDecoration(
-                    labelText: 'Entry type',
-                  ),
+                  decoration: const InputDecoration(labelText: 'Entry type'),
                   items: const [
-                    DropdownMenuItem(
-                      value: 'Income',
-                      child: Text('Income'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'Expense',
-                      child: Text('Expense'),
-                    ),
+                    DropdownMenuItem(value: 'Income', child: Text('Income')),
+                    DropdownMenuItem(value: 'Expense', child: Text('Expense')),
                   ],
                   onChanged: (v) {
                     setDialog(() {
@@ -1349,30 +1498,22 @@ class _AccountantPageState extends State<AccountantPage> {
                 const SizedBox(height: 8),
                 TextField(
                   controller: desc,
-                  decoration: const InputDecoration(
-                    labelText: 'Description',
-                  ),
+                  decoration: const InputDecoration(labelText: 'Description'),
                 ),
                 const SizedBox(height: 8),
                 TextField(
                   controller: amount,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Amount (₹)',
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
                   ),
+                  decoration: const InputDecoration(labelText: 'Amount (₹)'),
                 ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
                   value: category,
-                  decoration: const InputDecoration(
-                    labelText: 'Category',
-                  ),
+                  decoration: const InputDecoration(labelText: 'Category'),
                   items: (kind == 'Income'
-                          ? const [
-                              'Sales',
-                              'Service Income',
-                              'Other Income',
-                            ]
+                          ? const ['Sales', 'Service Income', 'Other Income']
                           : const [
                               'Purchase',
                               'Rent Expense',
@@ -1382,17 +1523,12 @@ class _AccountantPageState extends State<AccountantPage> {
                               'Other Expense',
                             ])
                       .map(
-                        (a) => DropdownMenuItem(
-                          value: a,
-                          child: Text(a),
-                        ),
+                        (a) => DropdownMenuItem(value: a, child: Text(a)),
                       )
                       .toList(),
-                  onChanged: (v) {
-                    setDialog(() {
-                      category = v ?? category;
-                    });
-                  },
+                  onChanged: (v) => setDialog(
+                    () => category = v ?? category,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
@@ -1401,70 +1537,72 @@ class _AccountantPageState extends State<AccountantPage> {
                     labelText: 'Paid / received through',
                   ),
                   items: const [
-                    DropdownMenuItem(
-                      value: 'Cash',
-                      child: Text('Cash'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'Bank',
-                      child: Text('Bank'),
-                    ),
+                    DropdownMenuItem(value: 'Cash', child: Text('Cash')),
+                    DropdownMenuItem(value: 'Bank', child: Text('Bank')),
                   ],
-                  onChanged: (v) {
-                    setDialog(() {
-                      method = v ?? 'Cash';
-                    });
-                  },
+                  onChanged: (v) => setDialog(
+                    () => method = v ?? 'Cash',
+                  ),
                 ),
               ],
             ),
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(ctx),
+              onPressed: savingEntry ? null : () => Navigator.pop(ctx),
               child: const Text('Cancel'),
             ),
             FilledButton(
-              onPressed: () {
-                final v = double.tryParse(amount.text.trim());
+              onPressed: savingEntry
+                  ? null
+                  : () async {
+                      final value = double.tryParse(amount.text.trim());
 
-                if (v == null || v <= 0) {
-                  toast(context, 'Enter a valid positive amount');
-                  return;
-                }
+                      if (value == null || value <= 0) {
+                        toast(context, 'Enter a valid positive amount');
+                        return;
+                      }
 
-                final description = desc.text.trim().isEmpty
-                    ? category
-                    : desc.text.trim();
+                      final description = desc.text.trim().isEmpty
+                          ? category
+                          : desc.text.trim();
 
-                setState(() {
-                  if (kind == 'Income') {
-                    entries.add(
-                      JournalEntry(
+                      final entry = JournalEntry(
                         date: DateTime.now(),
                         description: description,
-                        debit: method,
-                        credit: category,
-                        amount: v,
-                      ),
-                    );
-                  } else {
-                    entries.add(
-                      JournalEntry(
-                        date: DateTime.now(),
-                        description: description,
-                        debit: category,
-                        credit: method,
-                        amount: v,
-                      ),
-                    );
-                  }
-                });
+                        debit: kind == 'Income' ? method : category,
+                        credit: kind == 'Income' ? category : method,
+                        amount: value,
+                      );
 
-                Navigator.pop(ctx);
-                toast(context, 'Accounting entry saved');
-              },
-              child: const Text('Save Entry'),
+                      setDialog(() => savingEntry = true);
+
+                      try {
+                        await saveEntry(entry);
+                        if (!mounted) return;
+
+                        setState(() {
+                          entries.insert(0, entry);
+                        });
+
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        toast(context, 'Accounting entry saved to Firebase');
+                      } catch (e) {
+                        if (ctx.mounted) {
+                          setDialog(() => savingEntry = false);
+                        }
+                        if (mounted) {
+                          toast(context, 'Firestore save failed: $e');
+                        }
+                      }
+                    },
+              child: savingEntry
+                  ? const SizedBox(
+                      height: 18,
+                      width: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('Save Entry'),
             ),
           ],
         ),
@@ -1476,10 +1614,7 @@ class _AccountantPageState extends State<AccountantPage> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => ReportPage(
-          title: title,
-          child: child,
-        ),
+        builder: (_) => ReportPage(title: title, child: child),
       ),
     );
   }
@@ -1494,16 +1629,11 @@ class _AccountantPageState extends State<AccountantPage> {
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              a,
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
+            Text(a, style: const TextStyle(fontWeight: FontWeight.bold)),
             reportLine('Debit total', dr),
             reportLine('Credit total', cr),
             reportLine(
-              bal >= 0
-                  ? 'Closing debit balance'
-                  : 'Closing credit balance',
+              bal >= 0 ? 'Closing debit balance' : 'Closing credit balance',
               bal.abs(),
             ),
           ],
@@ -1515,21 +1645,17 @@ class _AccountantPageState extends State<AccountantPage> {
   Widget journal() => entries.isEmpty
       ? const Padding(
           padding: EdgeInsets.all(18),
-          child: Text(
-            'No entries yet. Add your first income or expense.',
-          ),
+          child: Text('No entries yet. Add your first income or expense.'),
         )
       : Column(
-          children: entries.reversed.map((e) {
+          children: entries.map((e) {
             return whiteCard(
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     e.description,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                    ),
+                    style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
                   Text(
                     '${e.date.year}-'
@@ -1550,23 +1676,17 @@ class _AccountantPageState extends State<AccountantPage> {
     children: [
       ...accounts.map((a) {
         final b = balance(a);
-
         return ListTile(
           title: Text(a),
           trailing: Text(
-            b >= 0
-                ? 'Dr ${money(b)}'
-                : 'Cr ${money(b.abs())}',
+            b >= 0 ? 'Dr ${money(b)}' : 'Cr ${money(b.abs())}',
           ),
         );
       }),
       const Divider(),
       reportLine('Total debits (journal)', debitTotal),
       reportLine('Total credits (journal)', creditTotal),
-      reportLine(
-        'Trial balance difference',
-        (debitTotal - creditTotal).abs(),
-      ),
+      reportLine('Trial balance difference', (debitTotal - creditTotal).abs()),
     ],
   );
 
@@ -1584,15 +1704,8 @@ class _AccountantPageState extends State<AccountantPage> {
 
   Widget profitLoss() => Column(
     children: [
-      ...[
-        'Sales',
-        'Service Income',
-        'Other Income',
-      ].map(
-        (a) => reportLine(
-          a,
-          credit(a) - debit(a),
-        ),
+      ...['Sales', 'Service Income', 'Other Income'].map(
+        (a) => reportLine(a, credit(a) - debit(a)),
       ),
       reportLine('Total income', income),
       const Divider(),
@@ -1603,12 +1716,7 @@ class _AccountantPageState extends State<AccountantPage> {
         'Electricity Expense',
         'Transport Expense',
         'Other Expense',
-      ].map(
-        (a) => reportLine(
-          a,
-          debit(a) - credit(a),
-        ),
-      ),
+      ].map((a) => reportLine(a, debit(a) - credit(a))),
       reportLine('Total expenses', expenses),
       const Divider(),
       reportLine('Net profit / (loss)', profit),
@@ -1622,18 +1730,12 @@ class _AccountantPageState extends State<AccountantPage> {
       'Accounts Receivable',
       'Equipment',
       'Inventory',
-    ].fold(
-      0.0,
-      (s, a) => s + balance(a),
-    );
+    ].fold(0.0, (s, a) => s + balance(a));
 
     final liabilities = [
       'Accounts Payable',
       'Loan Payable',
-    ].fold(
-      0.0,
-      (s, a) => s - balance(a),
-    );
+    ].fold(0.0, (s, a) => s - balance(a));
 
     final capital = credit('Capital') - debit('Capital');
 
@@ -1646,18 +1748,14 @@ class _AccountantPageState extends State<AccountantPage> {
           'Accounts Receivable',
           'Equipment',
           'Inventory',
-        ].map(
-          (a) => reportLine(a, balance(a)),
-        ),
+        ].map((a) => reportLine(a, balance(a))),
         reportLine('Total assets', assets),
         const Divider(),
         sectionTitle('Liabilities'),
         ...[
           'Accounts Payable',
           'Loan Payable',
-        ].map(
-          (a) => reportLine(a, -balance(a)),
-        ),
+        ].map((a) => reportLine(a, -balance(a))),
         reportLine('Total liabilities', liabilities),
         const Divider(),
         sectionTitle('Owner Equity'),
@@ -1665,10 +1763,7 @@ class _AccountantPageState extends State<AccountantPage> {
         reportLine('Current period profit / loss', profit),
         reportLine('Total equity', capital + profit),
         const Divider(),
-        reportLine(
-          'Liabilities + equity',
-          liabilities + capital + profit,
-        ),
+        reportLine('Liabilities + equity', liabilities + capital + profit),
         reportLine(
           'Balance check (assets - L&E)',
           assets - liabilities - capital - profit,
@@ -1685,107 +1780,142 @@ class _AccountantPageState extends State<AccountantPage> {
   }
 
   @override
-  Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.all(16),
-    children: [
-      sectionTitle(
-        'Accountant Management',
-        subtitle: 'Business accounts and financial reports',
-      ),
-      Container(
-        padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(
-          color: darkBlue,
-          borderRadius: BorderRadius.circular(18),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'NET PROFIT / (LOSS)',
-              style: TextStyle(color: Colors.white70),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              money(profit),
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 29,
-                fontWeight: FontWeight.bold,
+  Widget build(BuildContext context) {
+    if (loadingEntries) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    return RefreshIndicator(
+      onRefresh: loadEntries,
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          sectionTitle(
+            'Accountant Management',
+            subtitle: 'Business accounts and financial reports',
+          ),
+          if (loadError != null)
+            whiteCard(
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Could not load accounting records from Firebase.',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  Text(loadError!),
+                  const SizedBox(height: 8),
+                  FilledButton(
+                    onPressed: loadEntries,
+                    child: const Text('Try again'),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 8),
-            Text(
-              'Cash ${money(cash)}  •  Bank ${money(bank)}',
-              style: const TextStyle(color: Colors.white),
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: darkBlue,
+              borderRadius: BorderRadius.circular(18),
             ),
-          ],
-        ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'NET PROFIT / (LOSS)',
+                  style: TextStyle(color: Colors.white70),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  money(profit),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 29,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Cash ${money(cash)}  •  Bank ${money(bank)}',
+                  style: const TextStyle(color: Colors.white),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            onPressed: addEntry,
+            icon: const Icon(Icons.add),
+            label: const Text('Add Income / Expense'),
+          ),
+          OutlinedButton.icon(
+            onPressed: loadEntries,
+            icon: const Icon(Icons.refresh),
+            label: const Text('Refresh from Firebase'),
+          ),
+          sectionTitle('Accounting Reports'),
+          menuTile(
+            context,
+            'Journal',
+            'Date-wise debit and credit entries',
+            Icons.menu_book,
+            () => report('Journal', journal()),
+          ),
+          menuTile(
+            context,
+            'Ledger',
+            'Account-wise debit and credit balances',
+            Icons.book,
+            () => report('Ledger', ledger()),
+          ),
+          menuTile(
+            context,
+            'Trial Balance',
+            'Check debit and credit totals',
+            Icons.balance,
+            () => report('Trial Balance', trialBalance()),
+          ),
+          menuTile(
+            context,
+            'Cash Book',
+            'Cash and bank movement',
+            Icons.payments,
+            () => report('Cash Book', cashBook()),
+          ),
+          menuTile(
+            context,
+            'Profit & Loss',
+            'Income, expenses and net result',
+            Icons.trending_up,
+            () => report('Profit & Loss', profitLoss()),
+          ),
+          menuTile(
+            context,
+            'Balance Sheet',
+            'Assets, liabilities and equity',
+            Icons.account_balance,
+            () => report('Balance Sheet', balanceSheet()),
+          ),
+          sectionTitle('Recent Journal Entries'),
+          journal(),
+          whiteCard(
+            const Text(
+              'Firebase sync: Accounting entries are stored under the signed-in '
+              'user account. This is basic cash/bank bookkeeping, not a full ERP '
+              'or tax system. Opening balances, tax, depreciation, inventory '
+              'costing, adjustments, closing entries and audit controls are '
+              'not yet included. Verify records before business or tax use.',
+            ),
+          ),
+        ],
       ),
-      const SizedBox(height: 12),
-      FilledButton.icon(
-        onPressed: addEntry,
-        icon: const Icon(Icons.add),
-        label: const Text('Add Income / Expense'),
-      ),
-      sectionTitle('Accounting Reports'),
-      menuTile(
-        context,
-        'Journal',
-        'Date-wise debit and credit entries',
-        Icons.menu_book,
-        () => report('Journal', journal()),
-      ),
-      menuTile(
-        context,
-        'Ledger',
-        'Account-wise debit and credit balances',
-        Icons.book,
-        () => report('Ledger', ledger()),
-      ),
-      menuTile(
-        context,
-        'Trial Balance',
-        'Check debit and credit totals',
-        Icons.balance,
-        () => report('Trial Balance', trialBalance()),
-      ),
-      menuTile(
-        context,
-        'Cash Book',
-        'Cash and bank movement',
-        Icons.payments,
-        () => report('Cash Book', cashBook()),
-      ),
-      menuTile(
-        context,
-        'Profit & Loss',
-        'Income, expenses and net result',
-        Icons.trending_up,
-        () => report('Profit & Loss', profitLoss()),
-      ),
-      menuTile(
-        context,
-        'Balance Sheet',
-        'Assets, liabilities and equity',
-        Icons.account_balance,
-        () => report('Balance Sheet', balanceSheet()),
-      ),
-      sectionTitle('Recent Journal Entries'),
-      journal(),
-      whiteCard(
-        const Text(
-          'Accounting note: Income entries debit Cash/Bank and credit the selected '
-          'income account. Expense entries debit the selected expense account and '
-          'credit Cash/Bank. This is a basic cash/bank bookkeeping demo, not a full '
-          'ERP or tax system. Opening balances, tax, depreciation, inventory costing, '
-          'adjustments, closing entries and audit controls are not yet included. '
-          'Verify records with a qualified accountant before business or tax use.',
-        ),
-      ),
-    ],
-  );
+    );
+  }
 }
+
+// =====================================================
+// REPORT PAGE
+// =====================================================
 
 class ReportPage extends StatelessWidget {
   final String title;
@@ -1799,14 +1929,10 @@ class ReportPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(title),
-    ),
+    appBar: AppBar(title: Text(title)),
     body: ListView(
       padding: const EdgeInsets.all(16),
-      children: [
-        child,
-      ],
+      children: [child],
     ),
   );
 }
