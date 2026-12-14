@@ -38,6 +38,10 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      # Generate Across Access App Icon
+      - name: Generate App Launcher Icon
+        run: dart run flutter_launcher_icons
+
       - name: Generate Gradle Wrapper
         run: |
           FLUTTER_BIN="$(command -v flutter)"
