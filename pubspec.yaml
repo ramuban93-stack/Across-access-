@@ -1,4 +1,3 @@
-
 name: acrossaccess
 description: "Across Access - One platform, many possibilities"
 publish_to: 'none'
@@ -45,5 +44,5 @@ flutter:
 flutter_launcher_icons:
   android: true
   ios: false
-  image_path: "assets/app_icon.png"
+  image_path: "app_icon.png"
   min_sdk_android: 21
