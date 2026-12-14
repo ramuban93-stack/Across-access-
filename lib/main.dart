@@ -1,6 +1,7 @@
-
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_ai/firebase_ai.dart';
@@ -15,6 +16,11 @@ Future<void> main() async {
 
   try {
     await Firebase.initializeApp();
+    await FirebaseAppCheck.instance.activate(
+      providerAndroid: kDebugMode
+          ? const AndroidDebugProvider()
+          : const AndroidPlayIntegrityProvider(),
+    );
     runApp(const AcrossAccessApp());
   } catch (e) {
     runApp(MaterialApp(
@@ -30,6 +36,7 @@ Future<void> main() async {
     ));
   }
 }
+
 
 class AcrossAccessApp extends StatelessWidget {
   const AcrossAccessApp({super.key});
