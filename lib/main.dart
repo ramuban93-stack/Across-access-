@@ -11,29 +11,45 @@ const darkBlue = Color(0xFF123B70);
 const lightBlue = Color(0xFFEAF3FF);
 const pageBg = Color(0xFFF6F9FF);
 
+// GitHub Secret बाट आउने Firebase App Check Debug Token
+const appCheckDebugToken = String.fromEnvironment(
+  'APP_CHECK_DEBUG_TOKEN',
+  defaultValue: '',
+);
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   try {
     await Firebase.initializeApp();
+
     await FirebaseAppCheck.instance.activate(
       providerAndroid: kDebugMode
-          ? const AndroidDebugProvider()
+          ? AndroidDebugProvider(
+              debugToken: appCheckDebugToken.isEmpty
+                  ? null
+                  : appCheckDebugToken,
+            )
           : const AndroidPlayIntegrityProvider(),
     );
+
     runApp(const AcrossAccessApp());
   } catch (e) {
-    runApp(MaterialApp(
-      debugShowCheckedModeBanner: false,
-      home: Scaffold(
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Text('Firebase initialization failed:\n$e'),
+    runApp(
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        home: Scaffold(
+          body: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Text(
+                'Firebase initialization failed:\n$e',
+              ),
+            ),
           ),
         ),
       ),
-    ));
+    );
   }
 }
 
