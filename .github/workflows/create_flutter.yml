@@ -38,7 +38,6 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      # Generate Across Access App Icon
       - name: Generate App Launcher Icon
         run: dart run flutter_launcher_icons
 
@@ -85,7 +84,16 @@ jobs:
           ./gradlew :app:signingReport --console=plain
 
       - name: Build Android APK
-        run: flutter build apk --debug
+        env:
+          APP_CHECK_DEBUG_TOKEN: ${{ secrets.APP_CHECK_DEBUG_TOKEN }}
+        run: |
+          if [ -z "$APP_CHECK_DEBUG_TOKEN" ]; then
+            echo "ERROR: APP_CHECK_DEBUG_TOKEN secret is missing"
+            exit 1
+          fi
+
+          flutter build apk --debug \
+            --dart-define=APP_CHECK_DEBUG_TOKEN="$APP_CHECK_DEBUG_TOKEN"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
